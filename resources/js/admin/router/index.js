@@ -73,6 +73,12 @@ const routes = [
                 component: () => import('../views/SystemUpgradeView.vue'),
                 meta: { title: '系统升级' },
             },
+            {
+                path: 'docker',
+                name: 'Docker',
+                component: () => import('../views/DockerView.vue'),
+                meta: { title: 'Docker 管理' },
+            },
         ],
     },
     {

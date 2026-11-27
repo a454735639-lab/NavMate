@@ -41,6 +41,7 @@
             <a-menu-item key="/admin/settings"><SettingOutlined /><span>系统设置</span></a-menu-item>
             <a-menu-item key="/admin/system/monitor"><MonitorOutlined /><span>系统监控</span></a-menu-item>
             <a-menu-item key="/admin/system/upgrade"><CloudUploadOutlined /><span>系统升级</span></a-menu-item>
+            <a-menu-item key="/admin/docker"><HddOutlined /><span>Docker 管理</span></a-menu-item>
           </a-menu>
         </div>
       </div>
@@ -84,6 +85,7 @@
             <a-menu-item key="/admin/settings"><SettingOutlined /><span>系统设置</span></a-menu-item>
             <a-menu-item key="/admin/system/monitor"><MonitorOutlined /><span>系统监控</span></a-menu-item>
             <a-menu-item key="/admin/system/upgrade"><CloudUploadOutlined /><span>系统升级</span></a-menu-item>
+            <a-menu-item key="/admin/docker"><HddOutlined /><span>Docker 管理</span></a-menu-item>
           </a-menu>
         </div>
       </div>
@@ -139,7 +141,7 @@ import { useAdminTheme } from '../composables/useAdminTheme';
 import {
   DashboardOutlined, AppstoreOutlined, GlobalOutlined, TeamOutlined,
   BarChartOutlined, ImportOutlined, PictureOutlined, SettingOutlined,
-  MonitorOutlined, CloudUploadOutlined, MenuFoldOutlined, MenuUnfoldOutlined,
+  MonitorOutlined, CloudUploadOutlined, HddOutlined, MenuFoldOutlined, MenuUnfoldOutlined,
   UserOutlined, LogoutOutlined, HomeOutlined, BulbOutlined, BulbFilled, DownOutlined,
 } from '@ant-design/icons-vue';
 

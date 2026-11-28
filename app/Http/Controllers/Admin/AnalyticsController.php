@@ -40,7 +40,8 @@ class AnalyticsController extends Controller
                 ->select(DB::raw('DATE(clicked_at) as date'), DB::raw('COUNT(*) as count'))
                 ->groupBy('date')
                 ->orderBy('date')
-                ->get();
+                ->get()
+                ->toArray();
         });
 
         return response()->json(['code' => 0, 'data' => $trends]);
@@ -60,7 +61,8 @@ class AnalyticsController extends Controller
                 ->orderBy('clicks', 'desc')
                 ->limit($limit)
                 ->with('site:id,title,url,category_id')
-                ->get();
+                ->get()
+                ->toArray();
         });
 
         return response()->json(['code' => 0, 'data' => $topSites]);
@@ -112,7 +114,8 @@ class AnalyticsController extends Controller
                 ->groupBy('categories.id', 'categories.name', 'categories.icon')
                 ->orderBy('clicks', 'desc')
                 ->limit($limit)
-                ->get();
+                ->get()
+                ->toArray();
         });
 
         return response()->json(['code' => 0, 'data' => $topCategories]);
@@ -129,7 +132,7 @@ class AnalyticsController extends Controller
             $startDate = now()->subDays($days)->startOfDay();
 
             return ClickLog::where('clicked_at', '>=', $startDate)
-                ->select(DB::raw('HOUR(clicked_at) as hour'), DB::raw('COUNT(*) as cnt'))
+                ->select(DB::raw('EXTRACT(HOUR FROM clicked_at) as hour'), DB::raw('COUNT(*) as cnt'))
                 ->groupBy('hour')
                 ->orderBy('hour')
                 ->pluck('cnt', 'hour')

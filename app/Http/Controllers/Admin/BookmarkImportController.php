@@ -37,7 +37,7 @@ class BookmarkImportController extends Controller
         }
 
         try {
-            $html = $request->file('bookmark_file')->getContents();
+            $html = $request->file('bookmark_file')->get();
             $result = $this->parser->preview($html);
 
             // Cache parsed result using a unique key (avoid bloating session)

@@ -8,6 +8,9 @@ chown -R www-data:www-data storage bootstrap/cache 2>/dev/null || true
 
 if [ ! -f .env ]; then
     cp .env.example .env
+    # key:generate 以 www-data 运行，.env 必须对其可写（root cp 出来默认 644 写不进）
+    chown www-data:www-data .env
+    chmod 664 .env
     # 以 www-data 运行 artisan，避免 root 写出不可写的缓存/配置目录
     su -s /bin/sh www-data -c "php artisan key:generate --force"
 fi

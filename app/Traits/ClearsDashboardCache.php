@@ -24,6 +24,7 @@ trait ClearsDashboardCache
         Cache::forget('dashboard:top');
         // Public category tree (shared by /api/categories and bot prerender)
         Cache::forget(CategoryTreeService::TREE_CACHE_KEY);
+        Cache::forget(CategoryTreeService::MEMBER_TREE_CACHE_KEY);
         // sitemap.xml lastmod/values change with content
         Cache::forget(SeoController::SITEMAP_CACHE_KEY);
     }

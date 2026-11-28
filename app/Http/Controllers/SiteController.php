@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
 class SiteController extends Controller
@@ -105,10 +106,15 @@ class SiteController extends Controller
         // an unauthenticated cookie was used to match them, but that cookie is
         // client-controlled and could be forged/leaked to enumerate another
         // visitor's private bookmarks. Search is limited to public sites only.
+        // 游客看不到 member_only 分类下的站点；会员可见
+        $isMember = Auth::check();
         $sites = Site::active()
             ->public()
-            ->whereHas('category', function ($query) {
+            ->whereHas('category', function ($query) use ($isMember) {
                 $query->where('is_active', true);
+                if (! $isMember) {
+                    $query->where('member_only', false);
+                }
             })
             ->where(function ($query) use ($escaped) {
                 $query->where('title', 'like', "%{$escaped}%")

@@ -33,6 +33,9 @@
           <template v-if="column.key === 'is_active'">
             <a-tag :color="record.is_active ? 'green' : 'red'">{{ record.is_active ? '启用' : '禁用' }}</a-tag>
           </template>
+          <template v-if="column.key === 'member_only'">
+            <a-tag :color="record.member_only ? 'blue' : 'default'">{{ record.member_only ? '仅会员' : '公开' }}</a-tag>
+          </template>
           <template v-if="column.key === 'actions'">
             <a-space>
               <a-tooltip title="编辑">
@@ -86,6 +89,9 @@
         <a-form-item label="状态">
           <a-switch v-model:checked="form.is_active" checked-children="启用" un-checked-children="禁用" />
         </a-form-item>
+        <a-form-item label="会员可见" extra="开启后该分类及组内站点仅登录会员可见，游客看不到">
+          <a-switch v-model:checked="form.member_only" checked-children="仅会员" un-checked-children="公开" />
+        </a-form-item>
       </a-form>
     </a-modal>
   </div>
@@ -111,6 +117,7 @@ const form = reactive({
   icon: '',
   sort_order: 0,
   is_active: true,
+  member_only: false,
   parent_id: undefined,
 });
 
@@ -120,6 +127,7 @@ const columns = [
   { title: '站点数', key: 'sites_count', width: 80 },
   { title: '排序', dataIndex: 'sort_order', key: 'sort_order', width: 70 },
   { title: '状态', dataIndex: 'is_active', key: 'is_active', width: 80 },
+  { title: '会员可见', key: 'member_only', width: 100 },
   { title: '操作', key: 'actions', width: 140 },
 ];
 
@@ -199,7 +207,7 @@ function handleSearch(val) {
 function openCreate() {
   editingId.value = null;
   slugManuallyEdited = false;
-  Object.assign(form, { name: '', slug: '', description: '', icon: '', sort_order: 0, is_active: true, parent_id: undefined });
+  Object.assign(form, { name: '', slug: '', description: '', icon: '', sort_order: 0, is_active: true, member_only: false, parent_id: undefined });
   modalVisible.value = true;
 }
 
@@ -213,6 +221,7 @@ function openEdit(record) {
     icon: record.icon || '',
     sort_order: record.sort_order || 0,
     is_active: record.is_active,
+    member_only: !!record.member_only,
     parent_id: record.parent_id ?? undefined,
   });
   modalVisible.value = true;

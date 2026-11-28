@@ -42,11 +42,4 @@ return [
         'custom_source' => env('UPDATE_CUSTOM_SOURCE'),
     ],
 
-    // Navio（Docker 容器管理面板）嵌入地址。后台「Docker 管理」页用 iframe 内嵌它。
-    // 留空表示禁用该功能（前端会显示提示而非空 iframe）。
-    // 需 Navio 侧设置 FRAME_ALLOW_ORIGINS 允许本站源嵌入（CSP frame-ancestors）。
-    'navio' => [
-        'url' => env('NAVIO_URL'),
-    ],
-
 ];

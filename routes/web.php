@@ -6,7 +6,6 @@ use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\BookmarkImportController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\DashboardController;
-use App\Http\Controllers\Admin\DockerController;
 use App\Http\Controllers\Admin\FriendLinkController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\SiteManagementController;
@@ -176,9 +175,6 @@ Route::prefix('admin/api')->middleware(['auth:admin'])->group(function () {
     Route::post('/system/update', [SystemController::class, 'update'])->name('admin.system.update');
     Route::get('/system/update-logs', [SystemController::class, 'updateLogs'])->name('admin.system.update-logs');
     Route::post('/system/clear-cache', [SystemController::class, 'clearCache'])->name('admin.system.clear-cache');
-
-    // Docker 管理（Navio 内嵌面板）
-    Route::get('/docker/embed', [DockerController::class, 'embed'])->name('admin.docker.embed');
 });
 
 /*

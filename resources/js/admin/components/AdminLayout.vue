@@ -12,20 +12,26 @@
     >
       <div class="admin-logo">
         <div class="logo-icon"><GlobalOutlined /></div>
-        <transition name="fade">
+        <transition name="logo-slide">
           <span v-if="!collapsed" class="logo-text">NavMate</span>
         </transition>
       </div>
 
       <div class="admin-menu-wrapper">
+        <!-- 滑动式选中指示器：跨菜单组共享，选中项变化时平滑滑过去 -->
+        <div
+          v-if="!collapsed && indicatorStyle.display !== 'none'"
+          class="sliding-indicator"
+          :style="indicatorStyle"
+        ></div>
         <div class="menu-group">
-          <div v-if="!collapsed" class="menu-group-label">概览</div>
+          <div class="menu-group-label" :class="{ collapsed: collapsed }">概览</div>
           <a-menu v-model:selectedKeys="selectedKeys" mode="inline" class="admin-menu" @click="onMenuClick">
             <a-menu-item key="/admin/dashboard"><DashboardOutlined /><span>仪表盘</span></a-menu-item>
           </a-menu>
         </div>
         <div class="menu-group">
-          <div v-if="!collapsed" class="menu-group-label">内容管理</div>
+          <div class="menu-group-label" :class="{ collapsed: collapsed }">内容管理</div>
           <a-menu v-model:selectedKeys="selectedKeys" mode="inline" class="admin-menu" @click="onMenuClick">
             <a-menu-item key="/admin/categories"><AppstoreOutlined /><span>分类管理</span></a-menu-item>
             <a-menu-item key="/admin/sites"><GlobalOutlined /><span>站点管理</span></a-menu-item>
@@ -34,7 +40,7 @@
           </a-menu>
         </div>
         <div class="menu-group">
-          <div v-if="!collapsed" class="menu-group-label">系统管理</div>
+          <div class="menu-group-label" :class="{ collapsed: collapsed }">系统管理</div>
           <a-menu v-model:selectedKeys="selectedKeys" mode="inline" class="admin-menu" @click="onMenuClick">
             <a-menu-item key="/admin/users"><TeamOutlined /><span>用户管理</span></a-menu-item>
             <a-menu-item key="/admin/analytics"><BarChartOutlined /><span>数据统计</span></a-menu-item>
@@ -131,7 +137,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, h } from 'vue';
+import { ref, computed, watch, h, onMounted, nextTick, onBeforeUnmount } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useBreakpoints, breakpointsTailwind } from '@vueuse/core';
 import { useAdminAuthStore } from '../stores/adminAuth';
@@ -154,6 +160,48 @@ const isMobile = breakpoints.smaller('lg');
 const collapsed = ref(false);
 const drawerOpen = ref(false);
 const selectedKeys = ref([route.path]);
+
+// ── 滑动式选中指示器 ──────────────────────────────────────────
+// 一个跨菜单组共享的指示条。选中项变化时测量它的 DOM 位置，用 transform
+// 平滑滑过去（而不是让高亮背景"消失又出现"）。折叠时隐藏。
+const indicatorStyle = ref({ display: 'none' });
+let indicatorEl = null;
+let resizeObserver = null;
+
+function updateIndicator(animate = true) {
+  if (collapsed.value || isMobile.value || !indicatorEl) {
+    indicatorStyle.value = { display: 'none' };
+    return;
+  }
+  const key = selectedKeys.value[0];
+  if (!key) { indicatorStyle.value = { display: 'none' }; return; }
+  const item = indicatorEl.querySelector(`[data-menu-key="${CSS.escape(key)}"]`);
+  if (!item) { indicatorStyle.value = { display: 'none' }; return; }
+  indicatorStyle.value = {
+    display: 'block',
+    transform: `translateY(${item.offsetTop}px)`,
+    height: `${item.offsetHeight}px`,
+    transition: animate ? 'transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), height 0.28s ease' : 'none',
+  };
+}
+
+onMounted(async () => {
+  await nextTick();
+  indicatorEl = document.querySelector('.admin-sider .admin-menu-wrapper');
+  const allKeys = ['/admin/dashboard', '/admin/categories', '/admin/sites',
+    '/admin/bookmarks', '/admin/ads', '/admin/users', '/admin/analytics',
+    '/admin/settings', '/admin/system/monitor', '/admin/system/upgrade'];
+  indicatorEl?.querySelectorAll('.ant-menu-item').forEach((el, i) => {
+    if (allKeys[i]) el.setAttribute('data-menu-key', allKeys[i]);
+  });
+  updateIndicator(false);
+  if (typeof ResizeObserver !== 'undefined' && indicatorEl) {
+    resizeObserver = new ResizeObserver(() => updateIndicator(false));
+    resizeObserver.observe(indicatorEl);
+  }
+});
+
+onBeforeUnmount(() => { resizeObserver?.disconnect(); });
 
 // antdv-next (antd 5.x API): Dropdown renders its overlay from the `menu`
 // prop's `items` array, not from an #overlay slot. Each item needs a key;
@@ -188,7 +236,16 @@ const breadcrumbItems = computed(() => {
   return items;
 });
 
-watch(() => route.path, (path) => { selectedKeys.value = [path]; });
+watch(() => route.path, async (path) => {
+  selectedKeys.value = [path];
+  await nextTick();
+  updateIndicator(true); // 切换页面 → 指示条平滑滑到新位置
+});
+
+watch(collapsed, async () => {
+  await nextTick();
+  updateIndicator(false); // 展开后重新测量（折叠时隐藏）
+});
 
 function toggleSidebar() {
   if (isMobile.value) { drawerOpen.value = !drawerOpen.value; }
@@ -272,17 +329,59 @@ async function handleLogout() {
   background: var(--admin-muted) !important;
   color: var(--admin-sidebar-accent-foreground) !important;
 }
+/* 选中态：不再用每项自己的背景（会"消失又出现"），改由共享指示条承接。
+   只保留文字颜色 + 内部图标微亮，背景交给 .sliding-indicator。 */
 :deep(.admin-menu .ant-menu-item-selected) {
-  background: var(--admin-sidebar-accent) !important;
+  background: transparent !important;
   color: var(--admin-sidebar-accent-foreground) !important;
   font-weight: 600;
 }
-:deep(.admin-menu .ant-menu-item-selected::before) {
-  transform: translateY(-50%) scaleY(1);
-}
+:deep(.admin-menu .ant-menu-item-selected::before) { transform: translateY(-50%) scaleY(0) !important; }
 :deep(.admin-menu .ant-menu-item-selected::after) { display: none; }
 
-.admin-main-layout { background: var(--admin-background); }
+/* ── 01 滑动式选中指示器 ── */
+.sliding-indicator {
+  position: absolute; left: 8px; right: 8px; top: 0;
+  border-radius: var(--admin-radius-md);
+  background: var(--admin-sidebar-accent);
+  border-left: 3px solid var(--admin-sidebar-primary);
+  pointer-events: none; z-index: 0;
+  will-change: transform, height;
+}
+/* 让菜单项压在指示条之上（指示条 z-index 0，菜单内容在其上） */
+:deep(.admin-menu .ant-menu-item) { z-index: 1; }
+.admin-menu-wrapper { position: relative; }
+
+/* ── 02 折叠补完：logo 文字自然退场 + 左移收拢 ── */
+.logo-slide-enter-active, .logo-slide-leave-active {
+  transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), max-width 0.28s ease;
+  overflow: hidden; white-space: nowrap;
+}
+.logo-slide-enter-from, .logo-slide-leave-to {
+  opacity: 0; transform: translateX(-12px); max-width: 0;
+}
+
+/* 菜单文字 + 图标在折叠时平滑过渡（antd 折叠会加 ant-menu-inline-collapsed） */
+:deep(.admin-menu .ant-menu-title-content) {
+  transition: opacity 0.2s ease, transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+  white-space: nowrap;
+}
+:deep(.admin-sider.ant-layout-sider-collapsed .admin-menu .ant-menu-title-content) {
+  opacity: 0; transform: translateX(-8px);
+}
+:deep(.admin-sider.ant-layout-sider-collapsed .admin-menu .ant-menu-item) {
+  display: flex; align-items: center; justify-content: center; padding-inline: 0 !important;
+}
+:deep(.admin-sider.ant-layout-sider-collapsed .admin-menu .ant-menu-item .anticon) {
+  margin-inline-end: 0 !important; font-size: 18px;
+}
+
+/* 分组标签折叠时平滑收起 */
+.menu-group-label { transition: opacity 0.2s ease, max-height 0.25s ease, padding 0.25s ease; overflow: hidden; }
+.menu-group-label.collapsed { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; }
+
+/* 内容区宽度跟随 sider 平滑扩展 */
+.admin-main-layout { background: var(--admin-background); transition: margin-left 0.2s ease, width 0.2s ease; }
 
 .admin-header {
   height: 64px; background: var(--admin-header-bg);

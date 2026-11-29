@@ -8,10 +8,21 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name', 'slug', 'description', 'icon', 'sort_order', 'is_active', 'member_only', 'parent_id'])]
+#[Fillable(['name', 'slug', 'description', 'icon', 'sort_order', 'is_active', 'member_only', 'visibility', 'parent_id'])]
 class Category extends Model
 {
     use HasFactory;
+
+    /**
+     * 分组可见性 → 最低可看的角色等级：
+     * public=0（游客）、member=1（登录）、vip=2（VIP+）、closed=99（仅后台）
+     */
+    public const VISIBILITY_MIN_LEVEL = [
+        'public' => 0,
+        'member' => 1,
+        'vip' => 2,
+        'closed' => 99,
+    ];
 
     protected function casts(): array
     {
@@ -21,6 +32,14 @@ class Category extends Model
             'sort_order' => 'integer',
             'parent_id' => 'integer',
         ];
+    }
+
+    /** 指定角色等级能否看到本分组 */
+    public function visibleToLevel(int $level): bool
+    {
+        $min = self::VISIBILITY_MIN_LEVEL[$this->visibility] ?? 0;
+
+        return $level >= $min;
     }
 
     public function sites(): HasMany

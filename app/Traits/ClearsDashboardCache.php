@@ -22,9 +22,11 @@ trait ClearsDashboardCache
         Cache::forget('dashboard:counts');
         Cache::forget('dashboard:recent');
         Cache::forget('dashboard:top');
-        // Public category tree (shared by /api/categories and bot prerender)
+        // 分类树（游客/登录/VIP 三变体）+ 兼容旧 key
+        foreach (CategoryTreeService::TREE_CACHE_KEYS as $key) {
+            Cache::forget($key);
+        }
         Cache::forget(CategoryTreeService::TREE_CACHE_KEY);
-        Cache::forget(CategoryTreeService::MEMBER_TREE_CACHE_KEY);
         // sitemap.xml lastmod/values change with content
         Cache::forget(SeoController::SITEMAP_CACHE_KEY);
     }

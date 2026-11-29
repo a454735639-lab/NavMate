@@ -11,8 +11,10 @@ class CategoryController extends Controller
 {
     public function index(CategoryTreeService $treeService): JsonResponse
     {
-        // 已登录会员可见 member_only 分类；游客只看到公开分类
-        $categories = $treeService->getTree(Auth::check());
+        // 游客=0；登录用户按 role 定级（user=1 / vip=2 / admin=3 / super_admin=4）
+        $level = Auth::check() ? Auth::user()->roleLevel() : 0;
+
+        $categories = $treeService->getTree($level);
 
         return response()->json($categories);
     }

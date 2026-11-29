@@ -106,15 +106,19 @@ class SiteController extends Controller
         // an unauthenticated cookie was used to match them, but that cookie is
         // client-controlled and could be forged/leaked to enumerate another
         // visitor's private bookmarks. Search is limited to public sites only.
-        // 游客看不到 member_only 分类下的站点；会员可见
-        $isMember = Auth::check();
+        // 按查看者等级过滤：游客看不到 member/vip 分组的站点，user 看不到 vip 分组
+        $level = Auth::check() ? Auth::user()->roleLevel() : 0;
+        $allowedVisibilities = ['public'];
+        if ($level >= 1) {
+            $allowedVisibilities[] = 'member';
+        }
+        if ($level >= 2) {
+            $allowedVisibilities[] = 'vip';
+        }
         $sites = Site::active()
             ->public()
-            ->whereHas('category', function ($query) use ($isMember) {
-                $query->where('is_active', true);
-                if (! $isMember) {
-                    $query->where('member_only', false);
-                }
+            ->whereHas('category', function ($query) use ($allowedVisibilities) {
+                $query->where('is_active', true)->whereIn('visibility', $allowedVisibilities);
             })
             ->where(function ($query) use ($escaped) {
                 $query->where('title', 'like', "%{$escaped}%")

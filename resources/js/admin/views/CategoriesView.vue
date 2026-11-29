@@ -33,8 +33,8 @@
           <template v-if="column.key === 'is_active'">
             <a-tag :color="record.is_active ? 'green' : 'red'">{{ record.is_active ? '启用' : '禁用' }}</a-tag>
           </template>
-          <template v-if="column.key === 'member_only'">
-            <a-tag :color="record.member_only ? 'blue' : 'default'">{{ record.member_only ? '仅会员' : '公开' }}</a-tag>
+          <template v-if="column.key === 'visibility'">
+            <a-tag :color="VIS_COLORS[record.visibility] || 'default'">{{ VIS_LABELS[record.visibility] || '公开' }}</a-tag>
           </template>
           <template v-if="column.key === 'actions'">
             <a-space>
@@ -89,8 +89,13 @@
         <a-form-item label="状态">
           <a-switch v-model:checked="form.is_active" checked-children="启用" un-checked-children="禁用" />
         </a-form-item>
-        <a-form-item label="会员可见" extra="开启后该分类及组内站点仅登录会员可见，游客看不到">
-          <a-switch v-model:checked="form.member_only" checked-children="仅会员" un-checked-children="公开" />
+        <a-form-item label="可见性" extra="公开=游客可见；登录可见=所有注册用户；VIP可见=VIP及以上角色；关闭=仅后台可见">
+          <a-select v-model:value="form.visibility" style="width: 100%">
+            <a-select-option value="public">公开（游客可见）</a-select-option>
+            <a-select-option value="member">登录可见（注册用户）</a-select-option>
+            <a-select-option value="vip">VIP 可见（VIP 及以上）</a-select-option>
+            <a-select-option value="closed">关闭（仅后台）</a-select-option>
+          </a-select>
         </a-form-item>
       </a-form>
     </a-modal>
@@ -103,6 +108,9 @@ import { message } from 'antdv-next';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons-vue';
 import PageToolbar from '../components/PageToolbar.vue';
 import { useAdminCategoriesStore } from '../stores/adminCategories';
+
+const VIS_LABELS = { public: '公开', member: '登录可见', vip: 'VIP可见', closed: '已关闭' };
+const VIS_COLORS = { public: 'green', member: 'blue', vip: 'purple', closed: 'red' };
 
 const store = useAdminCategoriesStore();
 const keyword = ref('');
@@ -117,7 +125,7 @@ const form = reactive({
   icon: '',
   sort_order: 0,
   is_active: true,
-  member_only: false,
+  visibility: 'public',
   parent_id: undefined,
 });
 
@@ -127,7 +135,7 @@ const columns = [
   { title: '站点数', key: 'sites_count', width: 80 },
   { title: '排序', dataIndex: 'sort_order', key: 'sort_order', width: 70 },
   { title: '状态', dataIndex: 'is_active', key: 'is_active', width: 80 },
-  { title: '会员可见', key: 'member_only', width: 100 },
+  { title: '可见性', key: 'visibility', width: 100 },
   { title: '操作', key: 'actions', width: 140 },
 ];
 
@@ -207,7 +215,7 @@ function handleSearch(val) {
 function openCreate() {
   editingId.value = null;
   slugManuallyEdited = false;
-  Object.assign(form, { name: '', slug: '', description: '', icon: '', sort_order: 0, is_active: true, member_only: false, parent_id: undefined });
+  Object.assign(form, { name: '', slug: '', description: '', icon: '', sort_order: 0, is_active: true, visibility: 'public', parent_id: undefined });
   modalVisible.value = true;
 }
 
@@ -221,7 +229,7 @@ function openEdit(record) {
     icon: record.icon || '',
     sort_order: record.sort_order || 0,
     is_active: record.is_active,
-    member_only: !!record.member_only,
+    visibility: record.visibility || 'public',
     parent_id: record.parent_id ?? undefined,
   });
   modalVisible.value = true;

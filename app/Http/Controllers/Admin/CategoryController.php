@@ -50,6 +50,7 @@ class CategoryController extends Controller
             'sort_order' => 'nullable|integer',
             'is_active' => 'nullable|boolean',
             'member_only' => 'nullable|boolean',
+            'visibility' => 'nullable|string|in:public,member,vip,closed',
             'parent_id' => 'nullable|integer|exists:categories,id',
         ]);
 
@@ -88,6 +89,7 @@ class CategoryController extends Controller
             'sort_order' => 'nullable|integer',
             'is_active' => 'nullable|boolean',
             'member_only' => 'nullable|boolean',
+            'visibility' => 'nullable|string|in:public,member,vip,closed',
             'parent_id' => 'nullable|integer|exists:categories,id',
         ]);
 

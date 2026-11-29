@@ -12,11 +12,19 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Storage;
 
-#[Fillable(['name', 'email', 'password', 'avatar'])]
+#[Fillable(['name', 'email', 'password', 'avatar', 'role'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     use HasFactory, Notifiable;
+
+    /** 角色等级：数字越大权限越高 */
+    public const ROLE_LEVELS = [
+        'user' => 1,
+        'vip' => 2,
+        'admin' => 3,
+        'super_admin' => 4,
+    ];
 
     protected function casts(): array
     {
@@ -25,6 +33,12 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_admin' => 'boolean',
         ];
+    }
+
+    /** 当前用户的角色等级（游客为 0，由调用方处理） */
+    public function roleLevel(): int
+    {
+        return self::ROLE_LEVELS[$this->role] ?? 1;
     }
 
     protected function avatar(): Attribute

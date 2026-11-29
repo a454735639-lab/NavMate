@@ -9,20 +9,28 @@
     <div class="admin-card">
       <a-table :dataSource="store.items" :columns="columns" :loading="store.loading" :pagination="pagination" @change="handleTableChange" row-key="id" size="middle">
         <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'is_admin'">
-            <a-tag
-              :color="record.is_admin ? 'blue' : 'default'"
-              style="cursor: pointer"
-              @click="onAdminSwitchClick(record)"
+          <template v-if="column.key === 'role'">
+            <a-select
+              :value="record.role || 'user'"
+              size="small"
+              style="width: 110px"
+              :disabled="record.id === currentUserId"
+              @change="(val) => onRoleChange(record, val)"
             >
-              {{ record.is_admin ? '管理员' : '普通用户' }}
-            </a-tag>
+              <a-select-option value="user">普通用户</a-select-option>
+              <a-select-option value="vip">VIP</a-select-option>
+              <a-select-option value="admin">管理员</a-select-option>
+              <a-select-option value="super_admin">超级管理员</a-select-option>
+            </a-select>
+          </template>
+          <template v-if="column.key === 'email_verified_at'">
+            <a-tag :color="record.email_verified_at ? 'green' : 'orange'">{{ record.email_verified_at ? '已验证' : '未验证' }}</a-tag>
           </template>
           <template v-if="column.key === 'created_at'">
             {{ formatDate(record.created_at) }}
           </template>
           <template v-if="column.key === 'actions'">
-            <a-popconfirm v-if="record.id !== currentUserId" title="确定删除此用户？" @confirm="handleDelete(record.id)">
+            <a-popconfirm v-if="record.id !== currentUserId" title="确定删除此用户？该操作不可恢复。" @confirm="handleDelete(record.id)">
               <a-tooltip title="删除">
                 <a-button type="text" danger size="small"><DeleteOutlined /></a-button>
               </a-tooltip>
@@ -35,24 +43,28 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, createVNode } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { message, Modal } from 'antdv-next';
 import { DeleteOutlined } from '@ant-design/icons-vue';
 import PageToolbar from '../components/PageToolbar.vue';
 import { useAdminUsersStore } from '../stores/adminUsers';
-import { useAdminAuthStore } from '../stores/adminAuth';
 
 const store = useAdminUsersStore();
-const authStore = useAdminAuthStore();
 const keyword = ref('');
 
-const currentUserId = computed(() => authStore.user?.id);
+const ROLE_LABELS = { user: '普通用户', vip: 'VIP', admin: '管理员', super_admin: '超级管理员' };
+
+const currentUserId = computed(() => {
+  // 后台管理员账号与前台用户体系独立，无自删风险；保留字段占位
+  return -1;
+});
 
 const columns = [
   { title: 'ID', dataIndex: 'id', key: 'id', width: 60 },
   { title: '用户名', dataIndex: 'name', key: 'name' },
   { title: '邮箱', dataIndex: 'email', key: 'email' },
-  { title: '管理员', dataIndex: 'is_admin', key: 'is_admin', width: 80 },
+  { title: '角色', dataIndex: 'role', key: 'role', width: 130 },
+  { title: '邮箱状态', key: 'email_verified_at', width: 90 },
   { title: '注册时间', dataIndex: 'created_at', key: 'created_at', width: 120 },
   { title: '操作', key: 'actions', width: 100 },
 ];
@@ -76,26 +88,24 @@ function handleTableChange(pag) {
   store.fetchList({ page: pag.current, limit: pag.pageSize });
 }
 
-function onAdminSwitchClick(record) {
-  if (record.id === currentUserId.value) return;
-  const action = record.is_admin ? '取消' : '设为';
+function onRoleChange(record, newRole) {
+  const oldRole = record.role || 'user';
+  if (oldRole === newRole) return;
   Modal.confirm({
-    title: `确认${action}管理员？`,
-    content: `将${action} ${record.name} 的管理员权限`,
+    title: '确认修改角色？',
+    content: `将 ${record.name} 从「${ROLE_LABELS[oldRole] || oldRole}」改为「${ROLE_LABELS[newRole]}」`,
     okText: '确定',
     cancelText: '取消',
-    onOk: () => toggleAdmin(record),
+    onOk: async () => {
+      try {
+        await store.update(record.id, { role: newRole });
+        message.success('角色已更新');
+        store.fetchList();
+      } catch {
+        // 错误提示已由 request 拦截器统一弹出
+      }
+    },
   });
-}
-
-async function toggleAdmin(record) {
-  try {
-    await store.update(record.id, { is_admin: !record.is_admin });
-    message.success('更新成功');
-    store.fetchList();
-  } catch {
-    // 错误提示已由 request 拦截器统一弹出
-  }
 }
 
 async function handleDelete(id) {

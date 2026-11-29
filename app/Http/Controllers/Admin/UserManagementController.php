@@ -7,9 +7,13 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Validation\Rule;
 
 class UserManagementController extends Controller
 {
+    /** 前台用户角色（等级递增） */
+    public const ROLES = ['user', 'vip', 'admin', 'super_admin'];
+
     public function index(Request $request): JsonResource
     {
         $request->validate(['limit' => 'integer|min:1|max:100']);
@@ -36,20 +40,22 @@ class UserManagementController extends Controller
     public function update(Request $request, User $user): JsonResponse
     {
         $data = $request->validate([
-            'is_admin' => 'boolean',
+            'role' => ['sometimes', 'string', Rule::in(self::ROLES)],
+            'is_admin' => 'sometimes|boolean',
             'name' => 'sometimes|string|max:255',
         ]);
 
-        // Prevent removing admin role from the last admin
-        if (isset($data['is_admin']) && ! $data['is_admin'] && $user->is_admin) {
-            $adminCount = User::where('is_admin', true)->count();
-            if ($adminCount <= 1) {
-                return response()->json(['message' => '不能取消最后一个管理员权限'], 422);
+        if (isset($data['role'])) {
+            // 不能降级最后一个 admin 及以上角色
+            if ($user->roleLevel() >= 3 && ! in_array($data['role'], ['admin', 'super_admin'])) {
+                $seniorCount = User::whereIn('role', ['admin', 'super_admin'])->count();
+                if ($seniorCount <= 1) {
+                    return response()->json(['message' => '不能降级最后一个管理员角色的用户'], 422);
+                }
             }
-        }
-
-        if (array_key_exists('is_admin', $data)) {
-            $user->is_admin = $data['is_admin'];
+            $user->role = $data['role'];
+            // 同步旧字段（兼容官方 is_admin 语义）
+            $user->is_admin = in_array($data['role'], ['admin', 'super_admin']);
         }
         if (isset($data['name'])) {
             $user->name = $data['name'];
@@ -61,11 +67,11 @@ class UserManagementController extends Controller
 
     public function destroy(Request $request, User $user): JsonResponse
     {
-        // Prevent deleting the last admin
-        if ($user->is_admin) {
-            $adminCount = User::where('is_admin', true)->count();
-            if ($adminCount <= 1) {
-                return response()->json(['message' => '不能删除最后一个管理员用户'], 422);
+        // 不能删除最后一个 admin 及以上角色
+        if ($user->roleLevel() >= 3) {
+            $seniorCount = User::whereIn('role', ['admin', 'super_admin'])->count();
+            if ($seniorCount <= 1) {
+                return response()->json(['message' => '不能删除最后一个管理员角色的用户'], 422);
             }
         }
 

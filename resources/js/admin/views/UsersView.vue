@@ -20,7 +20,10 @@
             />
           </template>
           <template v-if="column.key === 'email_verified_at'">
-            <a-tag :color="record.email_verified_at ? 'green' : 'orange'">{{ record.email_verified_at ? '已验证' : '未验证' }}</a-tag>
+            <a-tooltip v-if="!record.email_verified_at" title="点击标记为已验证">
+              <a-tag color="orange" style="cursor: pointer" @click="onVerifyClick(record)">未验证</a-tag>
+            </a-tooltip>
+            <a-tag v-else color="green">已验证</a-tag>
           </template>
           <template v-if="column.key === 'created_at'">
             {{ formatDate(record.created_at) }}
@@ -43,6 +46,7 @@ import { ref, computed, onMounted } from 'vue';
 import { message, Modal } from 'antdv-next';
 import { DeleteOutlined } from '@ant-design/icons-vue';
 import PageToolbar from '../components/PageToolbar.vue';
+import request from '../utils/request';
 import { useAdminUsersStore } from '../stores/adminUsers';
 
 const store = useAdminUsersStore();
@@ -97,6 +101,24 @@ function onRoleChange(record, newRole) {
       try {
         await store.update(record.id, { role: newRole });
         message.success('角色已更新');
+        store.fetchList();
+      } catch {
+        // 错误提示已由 request 拦截器统一弹出
+      }
+    },
+  });
+}
+
+function onVerifyClick(record) {
+  Modal.confirm({
+    title: '确认验证邮箱？',
+    content: `将 ${record.name}（${record.email}）标记为已验证，该用户即可登录`,
+    okText: '验证',
+    cancelText: '取消',
+    onOk: async () => {
+      try {
+        const { data } = await request.post(`/admin/api/users/${record.id}/verify-email`);
+        message.success(data.msg || '邮箱已验证');
         store.fetchList();
       } catch {
         // 错误提示已由 request 拦截器统一弹出

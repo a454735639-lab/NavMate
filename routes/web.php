@@ -136,6 +136,7 @@ Route::prefix('admin/api')->middleware(['auth:admin'])->group(function () {
     // Users
     Route::get('/users', [UserManagementController::class, 'index'])->name('admin.users.index');
     Route::put('/users/{user}', [UserManagementController::class, 'update'])->name('admin.users.update');
+    Route::post('/users/{user}/verify-email', [UserManagementController::class, 'verifyEmail'])->name('admin.users.verify-email');
     Route::delete('/users/{user}', [UserManagementController::class, 'destroy'])->name('admin.users.destroy');
 
     // Analytics

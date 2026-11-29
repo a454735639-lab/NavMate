@@ -4,11 +4,7 @@
       <template #left>
         <a-input-search v-model:value="keyword" placeholder="搜索站点名称/URL" style="width: 250px" @search="handleSearch" allow-clear />
         <a-select v-model:value="filterCategory" placeholder="全部分类" style="width: 140px" allow-clear :options="categoryOptions" @change="onCategoryChange" />
-        <a-select v-model:value="filterPublic" placeholder="公开状态" style="width: 120px" allow-clear @change="onPublicChange">
-          <a-select-option value="">全部</a-select-option>
-          <a-select-option :value="1">公开</a-select-option>
-          <a-select-option :value="0">私有</a-select-option>
-        </a-select>
+        <a-select v-model:value="filterPublic" placeholder="公开状态" style="width: 120px" allow-clear :options="PUBLIC_OPTIONS" @change="onPublicChange" />
       </template>
       <template #right>
         <a-button type="primary" @click="openCreate"><PlusOutlined /> 新增站点</a-button>
@@ -101,6 +97,7 @@ import { useAdminSitesStore } from '../stores/adminSites';
 const store = useAdminSitesStore();
 const keyword = ref('');
 const filterCategory = ref(undefined);
+const PUBLIC_OPTIONS = [{ value: '', label: '全部' }, { value: 1, label: '公开' }, { value: 0, label: '私有' }];
 const filterPublic = ref(undefined);
 const modalVisible = ref(false);
 const editingId = ref(null);

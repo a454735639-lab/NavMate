@@ -14,14 +14,10 @@
               :value="record.role || 'user'"
               size="small"
               style="width: 110px"
+              :options="ROLE_OPTIONS"
               :disabled="record.id === currentUserId"
               @change="(val) => onRoleChange(record, val)"
-            >
-              <a-select-option value="user">普通用户</a-select-option>
-              <a-select-option value="vip">VIP</a-select-option>
-              <a-select-option value="admin">管理员</a-select-option>
-              <a-select-option value="super_admin">超级管理员</a-select-option>
-            </a-select>
+            />
           </template>
           <template v-if="column.key === 'email_verified_at'">
             <a-tag :color="record.email_verified_at ? 'green' : 'orange'">{{ record.email_verified_at ? '已验证' : '未验证' }}</a-tag>
@@ -53,6 +49,7 @@ const store = useAdminUsersStore();
 const keyword = ref('');
 
 const ROLE_LABELS = { user: '普通用户', vip: 'VIP', admin: '管理员', super_admin: '超级管理员' };
+const ROLE_OPTIONS = Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }));
 
 const currentUserId = computed(() => {
   // 后台管理员账号与前台用户体系独立，无自删风险；保留字段占位

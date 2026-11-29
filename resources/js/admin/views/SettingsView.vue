@@ -276,11 +276,7 @@
             <a-row :gutter="16">
               <a-col :span="8">
                 <a-form-item label="加密方式" required>
-                  <a-select v-model:value="form.mail_encryption">
-                    <a-select-option value="ssl">SSL</a-select-option>
-                    <a-select-option value="tls">TLS</a-select-option>
-                    <a-select-option value="null">无加密</a-select-option>
-                  </a-select>
+                  <a-select v-model:value="form.mail_encryption" :options="MAIL_ENCRYPTION_OPTIONS" />
                 </a-form-item>
               </a-col>
               <a-col :span="8">
@@ -360,6 +356,11 @@
 </template>
 
 <script setup>
+const MAIL_ENCRYPTION_OPTIONS = [
+  { value: 'ssl', label: 'SSL' },
+  { value: 'tls', label: 'TLS' },
+  { value: 'null', label: '无加密' },
+];
 import { reactive, ref, computed, watch, onMounted } from 'vue';
 import { message } from 'antdv-next';
 import { PlusOutlined, EditOutlined, DeleteOutlined, SettingOutlined } from '@ant-design/icons-vue';

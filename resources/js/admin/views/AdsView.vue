@@ -2,15 +2,8 @@
   <div>
     <PageToolbar>
       <template #left>
-        <a-select v-model:value="filterPosition" style="width: 140px" allow-clear placeholder="全部位置" :getPopupContainer="trigger => trigger.parentNode" @change="filterPosition = $event || ''">
-          <a-select-option value="content_between">内容区间</a-select-option>
-          <a-select-option value="sidebar_bottom">侧边栏底部</a-select-option>
-          <a-select-option value="footer_above">页脚上方</a-select-option>
-        </a-select>
-        <a-select v-model:value="filterStatus" style="width: 120px" allow-clear placeholder="全部状态" @change="filterStatus = $event || ''">
-          <a-select-option :value="true">启用</a-select-option>
-          <a-select-option :value="false">禁用</a-select-option>
-        </a-select>
+        <a-select v-model:value="filterPosition" style="width: 140px" allow-clear placeholder="全部位置" :options="POSITION_OPTIONS" :getPopupContainer="trigger => trigger.parentNode" @change="filterPosition = $event || ''" />
+        <a-select v-model:value="filterStatus" style="width: 120px" allow-clear placeholder="全部状态" :options="STATUS_OPTIONS" @change="filterStatus = $event || ''" />
       </template>
       <template #right>
         <a-button type="primary" @click="openCreate">
@@ -86,10 +79,7 @@
           </a-col>
           <a-col :span="8">
             <a-form-item label="打开方式">
-              <a-select v-model:value="form.target" :getPopupContainer="trigger => trigger.parentNode">
-                <a-select-option value="_blank">新窗口</a-select-option>
-                <a-select-option value="_self">当前窗口</a-select-option>
-              </a-select>
+              <a-select v-model:value="form.target" :options="TARGET_OPTIONS" :getPopupContainer="trigger => trigger.parentNode" />
             </a-form-item>
           </a-col>
         </a-row>
@@ -99,6 +89,13 @@
 </template>
 
 <script setup>
+const POSITION_OPTIONS = [
+  { value: 'content_between', label: '内容区间' },
+  { value: 'sidebar_bottom', label: '侧边栏底部' },
+  { value: 'footer_above', label: '页脚上方' },
+];
+const TARGET_OPTIONS = [{ value: '_blank', label: '新窗口' }, { value: '_self', label: '当前窗口' }];
+const STATUS_OPTIONS = [{ value: true, label: '启用' }, { value: false, label: '禁用' }];
 import { reactive, ref, computed, onMounted } from 'vue';
 import { message } from 'antdv-next';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons-vue';

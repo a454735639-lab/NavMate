@@ -90,12 +90,7 @@
           <a-switch v-model:checked="form.is_active" checked-children="启用" un-checked-children="禁用" />
         </a-form-item>
         <a-form-item label="可见性" extra="公开=游客可见；登录可见=所有注册用户；VIP可见=VIP及以上角色；关闭=仅后台可见">
-          <a-select v-model:value="form.visibility" style="width: 100%">
-            <a-select-option value="public">公开（游客可见）</a-select-option>
-            <a-select-option value="member">登录可见（注册用户）</a-select-option>
-            <a-select-option value="vip">VIP 可见（VIP 及以上）</a-select-option>
-            <a-select-option value="closed">关闭（仅后台）</a-select-option>
-          </a-select>
+          <a-select v-model:value="form.visibility" :options="VIS_OPTIONS" style="width: 100%" />
         </a-form-item>
       </a-form>
     </a-modal>
@@ -110,6 +105,12 @@ import PageToolbar from '../components/PageToolbar.vue';
 import { useAdminCategoriesStore } from '../stores/adminCategories';
 
 const VIS_LABELS = { public: '公开', member: '登录可见', vip: 'VIP可见', closed: '已关闭' };
+const VIS_OPTIONS = [
+  { value: 'public', label: '公开（游客可见）' },
+  { value: 'member', label: '登录可见（注册用户）' },
+  { value: 'vip', label: 'VIP 可见（VIP 及以上）' },
+  { value: 'closed', label: '关闭（仅后台）' },
+];
 const VIS_COLORS = { public: 'green', member: 'blue', vip: 'purple', closed: 'red' };
 
 const store = useAdminCategoriesStore();

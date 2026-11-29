@@ -65,6 +65,18 @@ class UserManagementController extends Controller
         return response()->json(['code' => 0, 'msg' => '更新成功', 'data' => $user->fresh()]);
     }
 
+    public function verifyEmail(User $user): JsonResponse
+    {
+        if ($user->email_verified_at) {
+            return response()->json(['code' => 0, 'msg' => '该邮箱已验证']);
+        }
+
+        $user->email_verified_at = now();
+        $user->save();
+
+        return response()->json(['code' => 0, 'msg' => '邮箱已验证', 'data' => $user->fresh()]);
+    }
+
     public function destroy(Request $request, User $user): JsonResponse
     {
         // 不能删除最后一个 admin 及以上角色

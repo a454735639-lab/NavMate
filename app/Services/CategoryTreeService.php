@@ -84,7 +84,7 @@ class CategoryTreeService
         $childCategories = $allCategories->filter(fn ($c) => $c->parent_id !== null);
         $parentCategories = $allCategories->filter(fn ($c) => $c->parent_id === null);
 
-        return $parentCategories->map(function ($parent) use ($childCategories) {
+        $tree = $parentCategories->map(function ($parent) use ($childCategories) {
             $parent->children = $childCategories->where('parent_id', $parent->id)->values();
 
             return $parent;
@@ -92,5 +92,12 @@ class CategoryTreeService
             ->values()
             ->map(fn ($category) => $category->toArray())
             ->all();
+
+        // toArray() 后树里仍可能残留 Collection 对象（sites/children 是动态设置的
+        // 关联）。json_encode 能正常输出（Collection 实现了 JsonSerializable），但
+        // file cache 的 serialize/unserialize 不允许类，读回来变成
+        // __PHP_Incomplete_Class —— 前端表现为分组还在、站点全空。
+        // 强制一次 JSON 往返，保证缓存值是纯数组。
+        return json_decode(json_encode($tree), true) ?? $tree;
     }
 }

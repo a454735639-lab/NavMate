@@ -35,7 +35,7 @@ class SiteController extends Controller
 
         // Get or create visitor token
         $visitorToken = Cookie::get('visitor_token');
-        if (! $visitorToken) {
+        if (!$visitorToken) {
             $visitorToken = Str::random(32);
         }
 
@@ -67,7 +67,7 @@ class SiteController extends Controller
 
         $site = Site::find($request->site_id);
 
-        if (! $site) {
+        if (!$site) {
             return response()->json(['success' => false], 404);
         }
 

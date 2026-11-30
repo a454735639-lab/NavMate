@@ -15,16 +15,25 @@ services:
       DB_PORT: 5432
       DB_DATABASE: navmate
       DB_USERNAME: navmate
-      DB_PASSWORD: "change-me"
+      DB_PASSWORD: ${DB_PASSWORD:?请先在 .env 中设置 DB_PASSWORD，不要使用默认弱口令}
       # MySQL 则改为：DB_CONNECTION=mysql  DB_PORT=3306  （需 mysql 服务）
       CACHE_STORE: file                     # 装完可切 database/redis
       SESSION_DRIVER: file                  # 安装向导未跑完前必须 file
       QUEUE_CONNECTION: database
     volumes:
+      # .env lives in its own volume so APP_KEY (and wizard-written settings)
+      # survive image upgrades / container recreation.
+      - app_config:/var/www/html/.env-data
       - app_storage:/var/www/html/storage
       - app_public:/var/www/html/public/uploads
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 80, $e, $m, 2) ? 0 : 1);'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     restart: unless-stopped
 
   # PostgreSQL 示例；若用外部 PG 可整段删掉，并把 DB_HOST 指向外部地址
@@ -34,7 +43,7 @@ services:
     environment:
       POSTGRES_DB: navmate
       POSTGRES_USER: navmate
-      POSTGRES_PASSWORD: "change-me"
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?请先在 .env 中设置 DB_PASSWORD，不要使用默认弱口令}
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -44,6 +53,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  app_config:
   app_storage:
   app_public:
   pg_data:

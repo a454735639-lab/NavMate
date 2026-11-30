@@ -50,13 +50,16 @@ class AuthController extends Controller
 
         event(new Registered($user));
 
-        // Auto login after registration
-        Auth::login($user);
-        $request->session()->regenerate();
-
         Log::info('用户注册', ['user_id' => $user->id, 'email' => $user->email, 'ip' => $request->ip()]);
 
-        return response()->json($user, 201);
+        // Do NOT log the user in here: /api/login deliberately rejects accounts
+        // with an unverified email, so an auto-login would hand out a full
+        // session that bypasses that check for every user-feature endpoint.
+        return response()->json([
+            'message' => '注册成功，请查收验证邮件',
+            'requires_verification' => true,
+            'email' => $user->email,
+        ], 201);
     }
 
     public function login(Request $request): JsonResponse
@@ -122,7 +125,8 @@ class AuthController extends Controller
 
         Log::info('登录成功', ['user_id' => $user->id, 'email' => $user->email, 'ip' => $request->ip()]);
 
-        return response()->json($user);
+        return response()->json($user)
+            ->header('X-CSRF-TOKEN', (string) $request->session()->token());
     }
 
     public function logout(Request $request): JsonResponse
@@ -136,7 +140,8 @@ class AuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return response()->json(['message' => '已退出登录']);
+        return response()->json(['message' => '已退出登录'])
+            ->header('X-CSRF-TOKEN', (string) $request->session()->token());
     }
 
     public function verifyEmail(Request $request)

@@ -11,6 +11,7 @@
       :visible="current === 'register'"
       @close="close"
       @switch-to-login="switchTo('login')"
+      @switch-to-verify="switchTo('verify', $event)"
     />
     <ForgotPasswordModal
       :visible="current === 'forgot-password'"
@@ -65,10 +66,11 @@ function close() {
   emit('close');
   // Clean up auth-related query params from URL
   const query = { ...route.query };
-  if (query.login || query['reset-password'] || query['email-verified']) {
+  if (query.login || query['reset-password'] || query['email-verified'] || query.verify) {
     delete query.login;
     delete query['reset-password'];
     delete query['email-verified'];
+    delete query.verify;
     delete query.token;
     delete query.email;
     router.replace({ query });
@@ -91,6 +93,9 @@ watch(() => route.query, (query) => {
   }
   if (query['email-verified'] === 'true' && !current.value) {
     current.value = 'login';
+  }
+  if (query.verify === 'true' && !current.value) {
+    current.value = 'verify';
   }
 }, { immediate: true });
 

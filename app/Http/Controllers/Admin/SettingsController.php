@@ -171,10 +171,21 @@ class SettingsController extends Controller
             'mail_from_name' => 'nullable|string|max:255',
         ]);
 
-        // SSRF protection: block internal/private SMTP hosts
+        // SSRF protection: block internal/private SMTP hosts.
+        // gethostbyname('127.0.0.1') returns the input unchanged — without an
+        // explicit IP-literal branch the check below is skipped entirely.
         $smtpHost = $data['mail_host'];
-        $resolvedIp = gethostbyname($smtpHost);
-        if ($resolvedIp !== $smtpHost && UrlFetcherService::isInternalIp($resolvedIp)) {
+        if (filter_var($smtpHost, FILTER_VALIDATE_IP) !== false) {
+            $internal = UrlFetcherService::isInternalIp($smtpHost);
+        } else {
+            if (in_array(strtolower($smtpHost), ['localhost', 'metadata', 'metadata.google.internal'], true)) {
+                $internal = true;
+            } else {
+                $resolvedIp = gethostbyname($smtpHost);
+                $internal = $resolvedIp !== $smtpHost && UrlFetcherService::isInternalIp($resolvedIp);
+            }
+        }
+        if ($internal) {
             return response()->json(['code' => 1, 'msg' => 'SMTP 服务器地址不允许指向内网'], 422);
         }
 

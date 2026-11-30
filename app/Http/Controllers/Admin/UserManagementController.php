@@ -17,11 +17,7 @@ class UserManagementController extends Controller
         $query = User::query();
 
         if ($request->filled('keyword')) {
-            $keyword = str_replace(['%', '_'], ['\\%', '\\_'], $request->input('keyword'));
-            $query->where(function ($q) use ($keyword) {
-                $q->where('name', 'like', "%{$keyword}%")
-                    ->orWhere('email', 'like', "%{$keyword}%");
-            });
+            $this->applyLike($query, ['name', 'email'], (string) $request->input('keyword'));
         }
 
         $users = $query->orderBy('id', 'desc')

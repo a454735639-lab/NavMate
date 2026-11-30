@@ -353,6 +353,14 @@ a { color: inherit; text-decoration: none; }
     font-size: 13px;
 }
 
+/* Deeper category levels get progressively more indentation */
+.sidebar-sub .sidebar-sub .sub-link {
+    padding-left: 52px;
+}
+.sidebar-sub .sidebar-sub .sidebar-sub .sub-link {
+    padding-left: 66px;
+}
+
 /* Section more+ link */
 .section-more {
     margin-left: auto;

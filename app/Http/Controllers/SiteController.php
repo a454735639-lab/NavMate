@@ -80,7 +80,9 @@ class SiteController extends Controller
             ClickLog::create([
                 'site_id' => $site->id,
                 'ip_address' => $request->ip(),
-                'user_agent' => $request->userAgent(),
+                // The column is varchar(500); an untrusted UA longer than that
+                // throws under MySQL strict mode and turns a click into a 500.
+                'user_agent' => mb_substr((string) $request->userAgent(), 0, 500),
                 'clicked_at' => now(),
             ]);
         }
@@ -97,9 +99,6 @@ class SiteController extends Controller
             $q = mb_substr($q, 0, 200);
         }
 
-        // Escape LIKE wildcards to prevent unintended matching
-        $escaped = str_replace(['%', '_'], ['\\%', '\\_'], $q);
-
         // NOTE: we intentionally do NOT expose private sites (is_public=false)
         // in the public search endpoint. Previously a visitor_token read from
         // an unauthenticated cookie was used to match them, but that cookie is
@@ -110,10 +109,8 @@ class SiteController extends Controller
             ->whereHas('category', function ($query) {
                 $query->where('is_active', true);
             })
-            ->where(function ($query) use ($escaped) {
-                $query->where('title', 'like', "%{$escaped}%")
-                    ->orWhere('description', 'like', "%{$escaped}%")
-                    ->orWhere('url', 'like', "%{$escaped}%");
+            ->where(function ($query) use ($q) {
+                $this->applyLike($query, ['title', 'description', 'url'], $q);
             })
             ->with('category')
             ->ordered()

@@ -1,6 +1,5 @@
 <?php
 
-use App\Models\AdminUser;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -20,28 +19,12 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        // Create default admin user (only when NOT running through installer)
-        if (! env('NAV_INSTALLING')) {
-            $password = env('ADMIN_DEFAULT_PASSWORD');
-            $generated = false;
-            if (! $password) {
-                // Never fall back to a guessable default — a seeded admin with
-                // a known password is an instant account takeover. Print the
-                // generated password once so the operator can actually log in.
-                $password = str()->random(16);
-                $generated = true;
-            }
-            AdminUser::create([
-                'name' => 'Admin',
-                'username' => 'admin',
-                'email' => env('ADMIN_DEFAULT_EMAIL', 'admin@localhost'),
-                'password' => $password,
-                'email_verified_at' => now(),
-            ]);
-            if ($generated && isset($this->command)) {
-                $this->command->warn('已生成随机管理员密码: '.$password.'（仅显示这一次，请立即登录修改）');
-            }
-        }
+        // Admin accounts are created by the installer (or AdminUserSeeder for
+        // manual setups), never by a migration: env() here reads the value
+        // loaded at boot, so a web installer writing NAV_INSTALLING into .env
+        // mid-request cannot be detected, and a migration has no console
+        // command to print a generated password. Doing it here left a hidden
+        // admin account with an unknown password behind after installation.
     }
 
     public function down(): void

@@ -46,7 +46,7 @@ import { useToastStore } from '../../stores/toast';
 import PasswordStrength from '../PasswordStrength.vue';
 
 defineProps({ visible: Boolean });
-const emit = defineEmits(['close', 'switch-to-login']);
+const emit = defineEmits(['close', 'switch-to-login', 'switch-to-verify']);
 
 const authStore = useAuthStore();
 const toast = useToastStore();
@@ -100,7 +100,11 @@ async function submit() {
   loading.value = false;
   if (result.success) {
     toast.success('注册成功');
-    emit('close');
+    if (result.requires_verification) {
+      emit('switch-to-verify', { email: result.email });
+    } else {
+      emit('close');
+    }
   } else {
     error.value = result.message;
   }

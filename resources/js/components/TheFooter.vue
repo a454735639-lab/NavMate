@@ -9,7 +9,7 @@
         <div class="footer-links-col">
           <div class="footer-links">
             <router-link to="/terms">用户协议</router-link>
-            <router-link to="/terms">免责声明</router-link>
+            <router-link to="/disclaimer">免责声明</router-link>
             <router-link to="/about">关于本站</router-link>
             <router-link to="/about">广告合作</router-link>
             <router-link to="/about">收录投稿</router-link>

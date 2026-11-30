@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use Closure;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\View;
 
@@ -15,7 +16,16 @@ class SecurityHeaders
         // Share nonce with Blade views so they can add nonce="{{ $cspNonce }}" to script/style tags
         View::share('cspNonce', $nonce);
 
-        $response = $next($request);
+        try {
+            $response = $next($request);
+        } catch (\Throwable $e) {
+            // Exceptions rendered by Laravel's handler normally bypass this
+            // middleware's post-processing (e.g. 419 CSRF mismatch, 500).
+            // Report + render here so error responses still get security headers.
+            $handler = app(ExceptionHandler::class);
+            $handler->report($e);
+            $response = $handler->render($request, $e);
+        }
 
         // Prevent clickjacking
         $response->headers->set('X-Frame-Options', 'DENY');

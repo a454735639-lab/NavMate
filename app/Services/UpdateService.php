@@ -342,6 +342,7 @@ class UpdateService
         // Flips true right before the new files start replacing old ones —
         // failures before that point touch nothing and must not restore
         $filesTouched = false;
+        $dbTouched = false;
 
         // Helper: append to log AND notify the progress callback (if any).
         // status 'running' = step just started; 'done' = step finished.
@@ -390,7 +391,7 @@ class UpdateService
             });
             $notify(3, $dbBackup
                 ? "数据库已备份到: {$dbBackup}"
-                : '⚠ 数据库备份跳过（mysqldump 不可用或备份失败）');
+                : '⚠ 数据库备份不可用：本次升级失败时数据库将无法自动回滚，请手动备份后再继续');
 
             // 4. Download release — streamed progress, still live to visitors
             $notify(4, "下载新版本 {$targetVersion}", 'running');
@@ -433,6 +434,7 @@ class UpdateService
             //    migration must leave the old version marker intact so
             //    checkForUpdate still offers the retry
             $notify(7, '运行数据库迁移', 'running');
+            $dbTouched = true;
             $this->runMigrations();
 
             // 8. Update version (only after migrations succeeded)
@@ -476,6 +478,21 @@ class UpdateService
                 } catch (\Throwable $restoreError) {
                     $log .= '备份恢复失败: '.$restoreError->getMessage()."\n";
                 }
+            }
+
+            // Migrations may have partially changed the schema: restore the
+            // database too, not just the files. Otherwise the old code runs
+            // against a half-new schema and fails with 500s on next request.
+            if ($dbTouched && $dbBackup) {
+                $log .= "正在恢复数据库...\n";
+                try {
+                    $this->restoreDatabase($dbBackup);
+                    $log .= "数据库已从备份恢复\n";
+                } catch (\Throwable $restoreError) {
+                    $log .= '数据库恢复失败: '.$restoreError->getMessage()."\n";
+                }
+            } elseif ($dbTouched && ! $dbBackup) {
+                $log .= "⚠ 本次升级没有数据库备份，数据库可能停留在半升级状态，请人工介入\n";
             }
 
             // Roll the version marker back to the old version regardless of
@@ -585,80 +602,30 @@ class UpdateService
         }
     }
 
-    /**
-     * Backup database using mysqldump if available
-     */
-    protected function backupDatabase(?callable $onProgress = null): ?string
+    /** Locate an executable by scanning PATH (no shell involved). */
+    protected function findBinary(array $names): ?string
     {
-        // mysqldump only speaks MySQL — sqlite installs have no usable config
-        if (config('database.default') !== 'mysql') {
-            return null;
-        }
-
-        $backupDir = storage_path('app/backups');
-        if (! is_dir($backupDir)) {
-            mkdir($backupDir, 0755, true);
-        }
-
-        // Locate mysqldump by scanning PATH — no shell out to where/which
-        $mysqlDump = null;
-        $execNames = DIRECTORY_SEPARATOR === '\\' ? ['mysqldump.exe', 'mysqldump.bat'] : ['mysqldump'];
         foreach (explode(PATH_SEPARATOR, getenv('PATH') ?: '') as $dir) {
             if ($dir === '') {
                 continue;
             }
-            foreach ($execNames as $name) {
+            foreach ($names as $name) {
                 $candidate = $dir.DIRECTORY_SEPARATOR.$name;
                 if (is_file($candidate)) {
-                    $mysqlDump = $candidate;
-                    break 2;
+                    return $candidate;
                 }
             }
         }
-        if (empty($mysqlDump)) {
-            return null;
-        }
 
-        $dbName = config('database.connections.mysql.database');
-        $dbUser = config('database.connections.mysql.username');
-        $dbPass = config('database.connections.mysql.password');
-        $dbHost = config('database.connections.mysql.host', '127.0.0.1');
-        $dbPort = config('database.connections.mysql.port', 3306);
+        return null;
+    }
 
-        $backupFile = $backupDir.'/db-'.date('YmdHis').'.sql';
-        // Array command form: proc_open executes it directly without a
-        // shell, so no quoting and no injection surface (works cross-platform;
-        // PHP escapes the elements itself on Windows)
-        $command = [
-            $mysqlDump,
-            '-h'.$dbHost,
-            '-P'.(string) $dbPort,
-            '-u'.$dbUser,
-            '--result-file='.$backupFile,
-            $dbName,
-        ];
-
-        // Array command form: proc_open executes it directly without a
-        // shell, so no quoting and no injection surface (works cross-platform;
-        // PHP escapes the elements itself on Windows). --single-transaction
-        // avoids locking tables — the site is still live during the backup.
-        $command = [
-            $mysqlDump,
-            '--single-transaction',
-            '-h'.$dbHost,
-            '-P'.(string) $dbPort,
-            '-u'.$dbUser,
-            '--result-file='.$backupFile,
-            $dbName,
-        ];
-
-        // Pass password via MYSQL_PWD env var to avoid exposure in process list
-        $process = new Process($command, null, $dbPass ? ['MYSQL_PWD' => $dbPass] : null);
+    /** Run a long-lived dump process, emitting keepalives for the SSE stream. */
+    protected function runDump(Process $process, ?callable $onProgress): bool
+    {
         $process->setTimeout(null);
         $process->start();
 
-        // mysqldump streams no progress output — poll with a keepalive so
-        // large dumps don't go silent on the SSE stream
         if ($onProgress) {
             $startedAt = microtime(true);
             while ($process->isRunning()) {
@@ -671,12 +638,158 @@ class UpdateService
 
         $process->wait();
 
-        if ($process->isSuccessful() && file_exists($backupFile)) {
+        return $process->isSuccessful();
+    }
+
+    /**
+     * Back up the database for every supported driver. The backup path is
+     * returned and used by restoreDatabase() if an upgrade fails.
+     */
+    protected function backupDatabase(?callable $onProgress = null): ?string
+    {
+        $driver = config('database.default');
+        $backupDir = storage_path('app/backups');
+        if (! is_dir($backupDir)) {
+            mkdir($backupDir, 0755, true);
+        }
+        $stamp = date('YmdHis');
+
+        // SQLite is a single file — just copy it.
+        if ($driver === 'sqlite') {
+            $source = config('database.connections.sqlite.database');
+            if (! $source || $source === ':memory:' || ! is_file($source)) {
+                return null;
+            }
+            $backupFile = $backupDir.'/db-'.$stamp.'.sqlite';
+            return copy($source, $backupFile) ? $backupFile : null;
+        }
+
+        // PostgreSQL: custom-format dump via pg_dump, password through env.
+        if ($driver === 'pgsql') {
+            $pgDump = $this->findBinary(DIRECTORY_SEPARATOR === '\\' ? ['pg_dump.exe'] : ['pg_dump']);
+            if (! $pgDump) {
+                return null;
+            }
+            $cfg = config('database.connections.pgsql');
+            $backupFile = $backupDir.'/db-'.$stamp.'.dump';
+            $process = new Process([
+                $pgDump,
+                '--format=custom',
+                '--host='.($cfg['host'] ?? '127.0.0.1'),
+                '--port='.(string) ($cfg['port'] ?? 5432),
+                '--username='.($cfg['username'] ?? ''),
+                '--file='.$backupFile,
+                $cfg['database'] ?? '',
+            ], null, ! empty($cfg['password']) ? ['PGPASSWORD' => $cfg['password']] : null);
+
+            if ($this->runDump($process, $onProgress) && is_file($backupFile)) {
+                return $backupFile;
+            }
+            @unlink($backupFile);
+
+            return null;
+        }
+
+        // MySQL: mysqldump with --single-transaction (no table locks).
+        $mysqlDump = $this->findBinary(DIRECTORY_SEPARATOR === '\\' ? ['mysqldump.exe', 'mysqldump.bat'] : ['mysqldump']);
+        if (! $mysqlDump) {
+            return null;
+        }
+
+        $dbName = config('database.connections.mysql.database');
+        $dbPass = config('database.connections.mysql.password');
+        $dbHost = config('database.connections.mysql.host', '127.0.0.1');
+        $dbPort = config('database.connections.mysql.port', 3306);
+        $dbUser = config('database.connections.mysql.username');
+
+        $backupFile = $backupDir.'/db-'.$stamp.'.sql';
+        // Array form: proc_open executes directly, no shell quoting/injection.
+        $process = new Process([
+            $mysqlDump,
+            '--single-transaction',
+            '-h'.$dbHost,
+            '-P'.(string) $dbPort,
+            '-u'.$dbUser,
+            '--result-file='.$backupFile,
+            $dbName,
+        ], null, $dbPass ? ['MYSQL_PWD' => $dbPass] : null);
+
+        if ($this->runDump($process, $onProgress) && is_file($backupFile)) {
             return $backupFile;
         }
         @unlink($backupFile);
 
         return null;
+    }
+
+    /**
+     * Restore the pre-upgrade database from a backup produced above.
+     * Called from the failure handler — never on a successful upgrade.
+     */
+    protected function restoreDatabase(string $backupFile): void
+    {
+        if (! is_file($backupFile)) {
+            throw new \RuntimeException('数据库备份文件不存在: '.$backupFile);
+        }
+
+        $driver = config('database.default');
+
+        if ($driver === 'sqlite') {
+            $target = config('database.connections.sqlite.database');
+            if (! $target || $target === ':memory:') {
+                throw new \RuntimeException('SQLite 内存数据库无法回滚');
+            }
+            if (! copy($backupFile, $target)) {
+                throw new \RuntimeException('SQLite 数据库恢复失败');
+            }
+
+            return;
+        }
+
+        if ($driver === 'pgsql') {
+            $pgRestore = $this->findBinary(DIRECTORY_SEPARATOR === '\\' ? ['pg_restore.exe'] : ['pg_restore']);
+            if (! $pgRestore) {
+                throw new \RuntimeException('未找到 pg_restore，无法回滚数据库');
+            }
+            $cfg = config('database.connections.pgsql');
+            $process = new Process([
+                $pgRestore,
+                '--clean',
+                '--if-exists',
+                '--no-owner',
+                '--host='.($cfg['host'] ?? '127.0.0.1'),
+                '--port='.(string) ($cfg['port'] ?? 5432),
+                '--username='.($cfg['username'] ?? ''),
+                '--dbname='.($cfg['database'] ?? ''),
+                $backupFile,
+            ], null, ! empty($cfg['password']) ? ['PGPASSWORD' => $cfg['password']] : null);
+            $process->setTimeout(null);
+            $process->run();
+            if (! $process->isSuccessful()) {
+                throw new \RuntimeException('PostgreSQL 数据库恢复失败: '.$process->getErrorOutput());
+            }
+
+            return;
+        }
+
+        $mysql = $this->findBinary(DIRECTORY_SEPARATOR === '\\' ? ['mysql.exe'] : ['mysql']);
+        if (! $mysql) {
+            throw new \RuntimeException('未找到 mysql 客户端，无法回滚数据库');
+        }
+        $cfg = config('database.connections.mysql');
+        $process = new Process([
+            $mysql,
+            '-h'.($cfg['host'] ?? '127.0.0.1'),
+            '-P'.(string) ($cfg['port'] ?? 3306),
+            '-u'.($cfg['username'] ?? ''),
+            $cfg['database'] ?? '',
+        ], null, ! empty($cfg['password']) ? ['MYSQL_PWD' => $cfg['password']] : null);
+        $process->setInput(file_get_contents($backupFile));
+        $process->setTimeout(null);
+        $process->run();
+        if (! $process->isSuccessful()) {
+            throw new \RuntimeException('MySQL 数据库恢复失败: '.$process->getErrorOutput());
+        }
     }
 
     /**

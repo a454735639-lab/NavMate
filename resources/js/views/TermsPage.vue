@@ -5,7 +5,7 @@
       <div class="banner-orb banner-orb-2"></div>
       <h1 class="terms-title">{{ title }}</h1>
     </div>
-    <div class="terms-content" v-if="siteSettings.settings.terms_content">
+    <div class="terms-content" v-if="sanitizedTerms">
       <div class="terms-card" v-html="sanitizedTerms"></div>
     </div>
     <div class="terms-empty" v-else>
@@ -25,12 +25,18 @@ import { sanitizeHtml } from '../composables/useSanitize';
 const route = useRoute();
 const siteSettings = useSiteSettingsStore();
 
-const title = computed(() => {
-  if (route.path === '/terms') return '免责声明';
-  return '用户协议';
-});
+const isDisclaimer = computed(() => route.path === '/disclaimer');
 
-const sanitizedTerms = computed(() => sanitizeHtml(siteSettings.settings.terms_content));
+const title = computed(() => isDisclaimer.value ? '免责声明' : '用户协议');
+
+const sanitizedTerms = computed(() => {
+  // A dedicated disclaimer setting is used when configured; otherwise the
+  // legacy terms content is shown on both pages.
+  const raw = isDisclaimer.value
+    ? (siteSettings.settings.disclaimer_content || siteSettings.settings.terms_content)
+    : siteSettings.settings.terms_content;
+  return sanitizeHtml(raw || '');
+});
 </script>
 
 <style scoped>

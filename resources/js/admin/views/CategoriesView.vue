@@ -230,8 +230,8 @@ async function handleSubmit() {
     }
     modalVisible.value = false;
     store.fetchList(keyword.value ? { keyword: keyword.value } : {});
-  } catch (e) {
-    message.error(e.response?.data?.message || '操作失败');
+  } catch {
+    // The request interceptor already shows a single toast for this error.
   } finally {
     submitting.value = false;
   }
@@ -242,8 +242,8 @@ async function handleDelete(id) {
     await store.remove(id);
     message.success('删除成功');
     store.fetchList(keyword.value ? { keyword: keyword.value } : {});
-  } catch (e) {
-    message.error(e.response?.data?.message || '删除失败');
+  } catch {
+    // Error toast is handled centrally by the request interceptor.
   }
 }
 </script>

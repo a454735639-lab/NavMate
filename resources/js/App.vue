@@ -80,13 +80,24 @@ watch(showSidebar, () => { mobileMenuOpen.value = false; });
 const sanitizedAnnouncement = computed(() => sanitizeHtml(siteSettings.settings.announcement));
 provide('siteName', computed(() => siteSettings.siteName));
 
-watch(() => authStore.isAuthenticated, (authed) => {
+let authLoadSeq = 0;
+watch(() => authStore.isAuthenticated, async (authed) => {
+  const seq = ++authLoadSeq;
   if (authed) {
-    Promise.all([
+    const userId = authStore.user?.id;
+    await Promise.all([
       favoritesStore.fetchFavorites(),
       layoutStore.fetchLayout(),
       userLinksStore.fetchLinks(),
     ]);
+    // A logout (or a switch to another account) happened while these were
+    // in flight — discard the stale responses instead of showing the previous
+    // user's favorites/links to the new one.
+    if (seq !== authLoadSeq || !authStore.isAuthenticated || authStore.user?.id !== userId) {
+      favoritesStore.clear();
+      layoutStore.clear();
+      userLinksStore.clear();
+    }
   } else {
     favoritesStore.clear();
     layoutStore.clear();
@@ -94,9 +105,9 @@ watch(() => authStore.isAuthenticated, (authed) => {
   }
 });
 
-// SEO: Update page title on route change
-watch(() => route.meta.title, (title) => {
-  updateTitle(title);
+// SEO: update title AND sharing/canonical metadata on SPA route changes.
+watch(() => route.fullPath, () => {
+  updateTitle(route.meta.title, route.path);
 }, { immediate: true });
 
 // SEO: Update base site name when settings load
@@ -104,7 +115,7 @@ watch(() => siteSettings.siteName, (name) => {
   if (name) {
     setBaseSiteName(name);
     if (!route.meta.title) {
-      updateTitle(null);
+      updateTitle(null, route.path);
     }
   }
 });

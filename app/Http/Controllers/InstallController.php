@@ -50,6 +50,7 @@ class InstallController extends Controller
     {
         $this->guardAgainstInstalled();
         $data = $request->validate([
+            'db_driver' => 'nullable|string|in:mysql,pgsql',
             'db_host' => 'required|string',
             'db_port' => 'required|integer',
             'db_database' => 'nullable|string',
@@ -88,6 +89,7 @@ class InstallController extends Controller
         @set_time_limit(300);
 
         $data = $request->validate([
+            'db_driver' => 'nullable|string|in:mysql,pgsql',
             'db_host' => 'required|string',
             'db_port' => 'required|integer',
             'db_database' => 'required|string',

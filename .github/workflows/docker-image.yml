@@ -3,17 +3,8 @@ name: Docker Image
 on:
   push:
     branches: [master]
-    paths:
-      - 'Dockerfile'
-      - 'entrypoint.sh'
-      - '.dockerignore'
-      - 'composer.lock'
-      - 'package-lock.json'
-      - 'resources/**'
-      - 'app/**'
-      - 'config/**'
-      - 'public/**'
-      - '.github/workflows/docker-image.yml'
+    tags: ['v*']
+    # No path filter: tag pushes need to build the versioned image too.
   workflow_dispatch:
 
 concurrency:

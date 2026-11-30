@@ -7,6 +7,9 @@ export const useAuthStore = defineStore('auth', {
         initialized: false,
         loading: false,
         _initPromise: null,
+        // Bumped on every identity change so in-flight /api/user responses
+        // cannot overwrite a just-logged-in user (or a logged-out state).
+        _epoch: 0,
     }),
 
     getters: {
@@ -19,12 +22,15 @@ export const useAuthStore = defineStore('auth', {
     actions: {
         async init() {
             if (this._initPromise) return this._initPromise;
+            const epoch = this._epoch;
             this._initPromise = (async () => {
                 try {
                     const { data } = await request.get('/api/user');
+                    if (epoch !== this._epoch) return;
                     this.user = data && data.id ? data : null;
                     this.initialized = true;
                 } catch {
+                    if (epoch !== this._epoch) return;
                     this.user = null;
                     // A network failure is not "logged out" — leave
                     // initialized false and drop the cached promise so the
@@ -39,7 +45,10 @@ export const useAuthStore = defineStore('auth', {
             this.loading = true;
             try {
                 const { data } = await request.post('/api/login', { login, password, remember });
+                this._epoch++;
+                this._initPromise = null;
                 this.user = data;
+                this.initialized = true;
                 return { success: true };
             } catch (e) {
                 const message = e.response?.data?.message || '登录失败';
@@ -65,7 +74,15 @@ export const useAuthStore = defineStore('auth', {
                     password,
                     password_confirmation: passwordConfirmation,
                 });
+                // Registration deliberately does not create a session: the
+                // account must verify its email before it can use user APIs.
+                if (data.requires_verification) {
+                    return { success: true, requires_verification: true, email: data.email };
+                }
+                this._epoch++;
+                this._initPromise = null;
                 this.user = data;
+                this.initialized = true;
                 return { success: true };
             } catch (e) {
                 const message = e.response?.data?.message || Object.values(e.response?.data?.errors || {}).flat().join(' ') || '注册失败';
@@ -81,6 +98,8 @@ export const useAuthStore = defineStore('auth', {
             } catch {
                 // ignore
             }
+            this._epoch++;
+            this._initPromise = null;
             this.user = null;
         },
 

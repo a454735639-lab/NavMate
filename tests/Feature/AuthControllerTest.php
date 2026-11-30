@@ -20,6 +20,10 @@ class AuthControllerTest extends TestCase
         ]);
 
         $response->assertStatus(201);
+        $response->assertJsonFragment(['requires_verification' => true]);
+        // Registration must not hand out a session: login blocks unverified
+        // accounts, so auto-login here would bypass email verification.
+        $this->assertGuest();
         $this->assertDatabaseHas('users', ['email' => 'test@example.com']);
     }
 
@@ -73,6 +77,8 @@ class AuthControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonFragment(['email' => 'verified@example.com']);
+        // SPA clients sync the rotated CSRF token from this header.
+        $response->assertHeader('X-CSRF-TOKEN');
     }
 
     public function test_login_rejects_wrong_password(): void

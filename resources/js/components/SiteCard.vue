@@ -47,11 +47,11 @@ function handleFav() {
   favoritesStore.toggleFavorite(props.site);
 }
 
-// Cache CSRF token once at module level
-const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
-
 function trackClick() {
   if (!props.site.id) return;
+  // Read the token at click time: login/logout rotate it and the request
+  // layer writes the new value back into the meta tag.
+  const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
   // _token is required for sendBeacon, which cannot set request headers
   const payload = JSON.stringify({ site_id: props.site.id, _token: csrfToken });
   const url = '/api/click';

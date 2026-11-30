@@ -7,6 +7,9 @@ use Illuminate\Support\Facades\Log;
 
 class UrlFetcherService
 {
+    /** Hard cap for fetched response bodies (DoS protection). */
+    private const MAX_BODY_BYTES = 2 * 1024 * 1024;
+
     public function fetch(string $url): array
     {
         try {
@@ -82,6 +85,9 @@ class UrlFetcherService
                 ->withUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36')
                 ->withOptions([
                     'allow_redirects' => false,
+                    // Stream the body so an untrusted host cannot exhaust
+                    // memory by sending an arbitrarily large response.
+                    'stream' => true,
                     'curl' => [
                         CURLOPT_RESOLVE => ["{$host}:{$port}:{$resolvedIp}"],
                     ],
@@ -98,7 +104,22 @@ class UrlFetcherService
                 continue;
             }
 
-            return $response->successful() ? $response->body() : null;
+            if (! $response->successful()) {
+                return null;
+            }
+
+            $body = '';
+            $stream = $response->toPsrResponse()->getBody();
+            while (! $stream->eof()) {
+                $body .= $stream->read(8192);
+                if (strlen($body) > self::MAX_BODY_BYTES) {
+                    Log::warning('UrlFetcher response too large', ['url' => $current]);
+
+                    return null;
+                }
+            }
+
+            return $body;
         }
 
         return null; // Redirect limit exceeded

@@ -29,8 +29,12 @@ export const useUserLinksStore = defineStore('userLinks', {
             this.links = this.links.filter((l) => l.id !== id);
             try {
                 await request.delete(`/api/user/links/${id}`);
-            } catch {
+                return { success: true };
+            } catch (e) {
                 await this.fetchLinks();
+                // Report failure instead of silently swallowing it so callers
+                // can keep the UI state consistent / show an error.
+                return { success: false, error: e };
             }
         },
 
@@ -41,8 +45,10 @@ export const useUserLinksStore = defineStore('userLinks', {
             }
             try {
                 await request.put(`/api/user/links/${id}`, updates);
-            } catch {
+                return { success: true };
+            } catch (e) {
                 await this.fetchLinks();
+                return { success: false, error: e };
             }
         },
 

@@ -29,16 +29,38 @@ class AnalyticsController extends Controller
         return min(max((int) $request->input('limit', 20), 1), $max);
     }
 
+    /** Driver-specific date/hour expressions for the analytics group-bys. */
+    private function dateExpression(): string
+    {
+        return match (config('database.default')) {
+            'pgsql' => "to_char(clicked_at, 'YYYY-MM-DD')",
+            'sqlite' => "strftime('%Y-%m-%d', clicked_at)",
+            default => 'DATE(clicked_at)',
+        };
+    }
+
+    private function hourExpression(): string
+    {
+        return match (config('database.default')) {
+            'pgsql' => 'EXTRACT(HOUR FROM clicked_at)',
+            'sqlite' => "CAST(strftime('%H', clicked_at) AS INTEGER)",
+            default => 'HOUR(clicked_at)',
+        };
+    }
+
     public function trends(Request $request): JsonResponse
     {
         $days = $this->getDays($request);
 
         $trends = Cache::remember("analytics:trends:{$days}", self::CACHE_TTL, function () use ($days) {
             $startDate = now()->subDays($days)->startOfDay();
+            $dateExpr = $this->dateExpression();
 
             return ClickLog::where('clicked_at', '>=', $startDate)
-                ->select(DB::raw('DATE(clicked_at) as date'), DB::raw('COUNT(*) as count'))
-                ->groupBy('date')
+                ->select(DB::raw($dateExpr.' as date'), DB::raw('COUNT(*) as count'))
+                // Group by the expression, not the alias: PostgreSQL does not
+                // allow a SELECT alias in GROUP BY.
+                ->groupBy(DB::raw($dateExpr))
                 ->orderBy('date')
                 ->get();
         });
@@ -127,10 +149,11 @@ class AnalyticsController extends Controller
         // is also a Model method).
         $hourMap = Cache::remember("analytics:hourly:{$days}", self::CACHE_TTL, function () use ($days) {
             $startDate = now()->subDays($days)->startOfDay();
+            $hourExpr = $this->hourExpression();
 
             return ClickLog::where('clicked_at', '>=', $startDate)
-                ->select(DB::raw('HOUR(clicked_at) as hour'), DB::raw('COUNT(*) as cnt'))
-                ->groupBy('hour')
+                ->select(DB::raw($hourExpr.' as hour'), DB::raw('COUNT(*) as cnt'))
+                ->groupBy(DB::raw($hourExpr))
                 ->orderBy('hour')
                 ->pluck('cnt', 'hour')
                 ->map(fn ($v) => (int) $v)

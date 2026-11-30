@@ -7,6 +7,9 @@ export const useFavoritesStore = defineStore('favorites', {
     state: () => ({
         favorites: [],
         loaded: false,
+        // site_id -> true while a toggle request is in flight. Prevents a
+        // double click from sending POST and DELETE out of order.
+        pending: {},
     }),
 
     getters: {
@@ -34,6 +37,16 @@ export const useFavoritesStore = defineStore('favorites', {
 
         async toggleFavorite(site) {
             const siteId = typeof site === 'object' ? site.id : site;
+            if (!siteId || this.pending[siteId]) return;
+            this.pending[siteId] = true;
+            try {
+                return await this.toggleFavoriteNow(site, siteId);
+            } finally {
+                delete this.pending[siteId];
+            }
+        },
+
+        async toggleFavoriteNow(site, siteId) {
             if (this.idSet.has(siteId)) {
                 this.favorites = this.favorites.filter((f) => f.site_id !== siteId);
                 try {
@@ -52,11 +65,17 @@ export const useFavoritesStore = defineStore('favorites', {
                     await this.fetchFavorites();
                 }
             }
+
+            // Reconcile with the server even on success — the optimistic
+            // value is only a placeholder, and another tab may have changed
+            // the same favorite in the meantime.
+            await this.fetchFavorites();
         },
 
         clear() {
             this.favorites = [];
             this.loaded = false;
+            this.pending = {};
         },
     },
 });

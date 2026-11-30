@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Category;
 use App\Models\Site;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 class CategoryTreeService
@@ -11,6 +12,9 @@ class CategoryTreeService
     public const TREE_CACHE_KEY = 'categories:public_tree';
 
     protected const TREE_CACHE_TTL = 300;
+
+    /** Guard against accidental deep trees / corrupted parent_id cycles. */
+    private const MAX_DEPTH = 8;
 
     /**
      * Build the category tree with sites for the public frontend.
@@ -46,16 +50,57 @@ class CategoryTreeService
             $category->sites = $sitesByCategory->get($category->id, collect());
         });
 
-        $childCategories = $allCategories->filter(fn ($c) => $c->parent_id !== null);
-        $parentCategories = $allCategories->filter(fn ($c) => $c->parent_id === null);
+        $childrenByParent = $allCategories->groupBy(fn ($category) => $category->parent_id ?? 0);
 
-        return $parentCategories->map(function ($parent) use ($childCategories) {
-            $parent->children = $childCategories->where('parent_id', $parent->id)->values();
+        return array_map(
+            fn (array $node) => $node['data'],
+            $this->buildBranch(null, $childrenByParent, [], 0)
+        );
+    }
 
-            return $parent;
-        })->filter(fn ($c) => $c->sites->isNotEmpty() || $c->children->isNotEmpty())
-            ->values()
-            ->map(fn ($category) => $category->toArray())
-            ->all();
+    /**
+     * Recursively assemble a branch. Nodes without sites anywhere below them
+     * are dropped so the public tree only shows meaningful categories.
+     *
+     * @param  Collection<int, Collection>  $childrenByParent
+     * @param  array<int, int>  $ancestors  IDs on the current path, for cycle detection.
+     * @return array<int, array{data: array<string, mixed>, has_sites: bool}>
+     */
+    private function buildBranch(?int $parentId, Collection $childrenByParent, array $ancestors, int $depth): array
+    {
+        if ($depth >= self::MAX_DEPTH) {
+            return [];
+        }
+
+        $branch = [];
+
+        foreach ($childrenByParent->get($parentId ?? 0, collect()) as $category) {
+            // A corrupted parent_id could form a cycle; skip rather than loop.
+            if (in_array($category->id, $ancestors, true)) {
+                continue;
+            }
+
+            $children = $this->buildBranch(
+                $category->id,
+                $childrenByParent,
+                [...$ancestors, $category->id],
+                $depth + 1
+            );
+
+            $hasSites = $category->sites->isNotEmpty();
+            if (! $hasSites && empty($children)) {
+                continue;
+            }
+
+            $data = $category->toArray();
+            $data['children'] = array_map(fn (array $node) => $node['data'], $children);
+
+            $branch[] = [
+                'data' => $data,
+                'has_sites' => $hasSites || ! empty($children),
+            ];
+        }
+
+        return $branch;
     }
 }

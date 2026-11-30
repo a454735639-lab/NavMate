@@ -60,7 +60,7 @@ Route::view('/', 'spa')->name('home');
 */
 
 Route::post('/api/fetch-url', [SiteController::class, 'fetchUrl'])->middleware('throttle:30,1')->name('api.fetch-url');
-Route::post('/api/quick-add', [SiteController::class, 'quickAdd'])->middleware(['auth', 'throttle:10,1'])->name('api.quick-add');
+Route::post('/api/quick-add', [SiteController::class, 'quickAdd'])->middleware(['auth', 'verified', 'throttle:10,1'])->name('api.quick-add');
 Route::post('/api/click', [SiteController::class, 'click'])->middleware('throttle:60,1')->name('api.click');
 Route::get('/api/search', [SiteController::class, 'search'])->middleware('throttle:60,1')->name('api.search');
 Route::get('/api/categories', [ApiCategoryController::class, 'index'])->middleware('throttle:60,1')->name('api.categories');
@@ -80,9 +80,13 @@ Route::post('/api/resend-verification', [ApiAuthController::class, 'resendVerifi
 
 // Email verification (backend route for signed URL in email)
 Route::get('/email/verify/{id}/{hash}', [ApiAuthController::class, 'verifyEmail'])->middleware(['signed'])->name('verification.verify');
+// Target for Laravel's `verified` middleware on non-JSON requests.
+Route::get('/email/verify-notice', fn () => redirect('/?verify=true'))->name('verification.notice');
 
-// User features API (auth required)
-Route::middleware('auth')->group(function () {
+// User features API (auth + verified email required). Registration no longer
+// auto-logs in, and /api/login rejects unverified accounts, so this closes the
+// last path to an unverified session using user features.
+Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/api/user/favorites', [FavoriteController::class, 'index'])->name('api.favorites.index');
     Route::post('/api/user/favorites', [FavoriteController::class, 'store'])->name('api.favorites.store');
     Route::delete('/api/user/favorites/{site_id}', [FavoriteController::class, 'destroy'])->name('api.favorites.destroy');

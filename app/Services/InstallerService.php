@@ -28,7 +28,11 @@ class InstallerService
             ],
         ];
 
-        $requiredExts = ['pdo', 'pdo_mysql', 'mbstring', 'openssl', 'tokenizer', 'xml', 'curl', 'gd', 'fileinfo'];
+        // Only require the PDO driver that matches the configured connection.
+        // Docker's default is PostgreSQL; requiring pdo_mysql there would make
+        // the environment check fail even though a PG install would work.
+        $driverExt = config('database.default') === 'pgsql' ? 'pdo_pgsql' : 'pdo_mysql';
+        $requiredExts = ['pdo', $driverExt, 'mbstring', 'openssl', 'tokenizer', 'xml', 'curl', 'gd', 'fileinfo'];
         $extItems = [];
         foreach ($requiredExts as $ext) {
             $extItems[] = [
@@ -98,6 +102,7 @@ class InstallerService
     public function testDatabase(array $data): array
     {
         try {
+            $driver = $this->normalizeDriver($data['db_driver'] ?? null);
             $dbName = $data['db_database'] ?? '';
             $dbHost = $data['db_host'] ?? '127.0.0.1';
             // The host goes straight into the PDO DSN — a crafted value like
@@ -106,28 +111,44 @@ class InstallerService
             if (! preg_match('/^[A-Za-z0-9._-]+$/', $dbHost)) {
                 return ['success' => false, 'message' => '数据库主机格式无效（仅支持主机名/IP）'];
             }
-            $dsn = sprintf(
-                'mysql:host=%s;port=%s',
-                $dbHost,
-                $data['db_port'] ?? 3306
-            );
+            $port = (int) ($data['db_port'] ?? ($driver === 'pgsql' ? 5432 : 3306));
+            $dsn = $driver === 'pgsql'
+                ? sprintf('pgsql:host=%s;port=%d', $dbHost, $port)
+                : sprintf('mysql:host=%s;port=%d', $dbHost, $port);
             $pdo = new \PDO($dsn, $data['db_username'] ?? '', $data['db_password'] ?? '', [
                 \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
                 \PDO::ATTR_TIMEOUT => 5,
             ]);
             if ($dbName) {
                 // DDL identifiers cannot be parameterized — restrict the name
-                // to a backtick-free charset before it reaches the SQL below
+                // to a charset that is safe in both backtick and double-quote
+                // quoting before it reaches the SQL below.
                 if (! preg_match('/^[A-Za-z0-9_-]+$/', $dbName)) {
                     return ['success' => false, 'message' => '数据库名仅支持字母、数字、下划线和连字符'];
                 }
-                $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$dbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-                $pdo->exec("USE `{$dbName}`");
+                if ($driver === 'pgsql') {
+                    $exists = $pdo->prepare('SELECT 1 FROM pg_database WHERE datname = ?');
+                    $exists->execute([$dbName]);
+                    if (! $exists->fetchColumn()) {
+                        $pdo->exec('CREATE DATABASE "'.$dbName.'"');
+                    }
+                    // PostgreSQL has no USE statement — reconnect so the
+                    // existing-data check runs against the target database.
+                    $pdo = new \PDO(
+                        $dsn.';dbname='.$dbName,
+                        $data['db_username'] ?? '',
+                        $data['db_password'] ?? '',
+                        [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_TIMEOUT => 5]
+                    );
+                } else {
+                    $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$dbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+                    $pdo->exec("USE `{$dbName}`");
+                }
             }
 
             $result = ['success' => true, 'message' => '数据库连接成功'];
 
-            $existing = $this->detectExistingData($pdo);
+            $existing = $this->detectExistingData($pdo, $driver);
             if ($existing) {
                 $result['existing_data'] = $existing;
             }
@@ -138,13 +159,23 @@ class InstallerService
         }
     }
 
+    /** Accept only the two drivers the installer can configure. */
+    protected function normalizeDriver(?string $driver): string
+    {
+        return $driver === 'pgsql' ? 'pgsql' : 'mysql';
+    }
+
     /**
      * Detect if the database already has data
      */
-    protected function detectExistingData(\PDO $pdo): ?array
+    protected function detectExistingData(\PDO $pdo, string $driver = 'mysql'): ?array
     {
         try {
-            $stmt = $pdo->query("SHOW TABLES LIKE 'categories'");
+            if ($driver === 'pgsql') {
+                $stmt = $pdo->query("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename = 'categories'");
+            } else {
+                $stmt = $pdo->query("SHOW TABLES LIKE 'categories'");
+            }
             $tables = $stmt->fetchAll(\PDO::FETCH_COLUMN, 0);
 
             if (empty($tables)) {
@@ -155,7 +186,8 @@ class InstallerService
 
             foreach (['categories' => '个分类', 'sites' => '个站点', 'admin_users' => '个管理员', 'users' => '个用户'] as $table => $label) {
                 try {
-                    $count = (int) $pdo->query("SELECT COUNT(*) FROM `{$table}`")->fetchColumn();
+                    $quoted = $driver === 'pgsql' ? '"'.$table.'"' : '`'.$table.'`';
+                    $count = (int) $pdo->query("SELECT COUNT(*) FROM {$quoted}")->fetchColumn();
                     if ($count > 0) {
                         $info[] = "{$count} {$label}";
                     }
@@ -252,26 +284,44 @@ class InstallerService
      */
     protected function configureDatabase(array $data): void
     {
-        config(['database.connections.mysql' => [
-            'driver' => 'mysql',
+        $driver = $this->normalizeDriver($data['db_driver'] ?? null);
+        $port = (int) ($data['db_port'] ?? ($driver === 'pgsql' ? 5432 : 3306));
+
+        $connection = [
+            'driver' => $driver,
             'host' => $data['db_host'] ?? '127.0.0.1',
-            'port' => (int) ($data['db_port'] ?? 3306),
+            'port' => $port,
             'database' => $data['db_database'] ?? '',
             'username' => $data['db_username'] ?? '',
             'password' => $data['db_password'] ?? '',
-            'unix_socket' => env('DB_SOCKET', ''),
-            'charset' => 'utf8mb4',
-            'collation' => 'utf8mb4_unicode_ci',
             'prefix' => '',
             'prefix_indexes' => true,
-            'strict' => true,
-            'engine' => null,
-            'options' => extension_loaded('pdo_mysql') ? array_filter([
-                \PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => false,
-            ]) : [],
-        ]]);
+        ];
 
-        DB::purge();
+        if ($driver === 'pgsql') {
+            $connection = array_merge($connection, [
+                'search_path' => 'public',
+                'sslmode' => 'prefer',
+            ]);
+        } else {
+            $connection = array_merge($connection, [
+                'unix_socket' => env('DB_SOCKET', ''),
+                'charset' => 'utf8mb4',
+                'collation' => 'utf8mb4_unicode_ci',
+                'strict' => true,
+                'engine' => null,
+                'options' => extension_loaded('pdo_mysql') ? array_filter([
+                    \PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => false,
+                ]) : [],
+            ]);
+        }
+
+        config([
+            'database.connections.'.$driver => $connection,
+            'database.default' => $driver,
+        ]);
+
+        DB::purge($driver);
     }
 
     /**
@@ -334,13 +384,15 @@ class InstallerService
 
         $content = file_get_contents($envPath);
 
+        $driver = $this->normalizeDriver($data['db_driver'] ?? null);
+
         $replacements = [
             'APP_NAME' => $data['app_name'] ?? 'NavMate',
             'APP_ENV' => 'production',
             'APP_DEBUG' => 'false',
             'APP_URL' => $data['app_url'] ?? 'http://localhost',
             'APP_LOCALE' => 'zh_CN',
-            'DB_CONNECTION' => 'mysql',
+            'DB_CONNECTION' => $driver,
             'DB_HOST' => $data['db_host'] ?? '127.0.0.1',
             'DB_PORT' => $data['db_port'] ?? '3306',
             'DB_DATABASE' => $data['db_database'] ?? '',

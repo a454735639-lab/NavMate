@@ -124,9 +124,11 @@ import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import request from '../utils/request';
 import { useAuthStore } from '../stores/auth';
 import { useUserLinksStore } from '../stores/userLinks';
+import { useToastStore } from '../stores/toast';
 
 const authStore = useAuthStore();
 const store = useUserLinksStore();
+const toast = useToastStore();
 const links = computed(() => store.links);
 const imgErrors = reactive({});
 
@@ -186,10 +188,11 @@ function editLink() {
   showEdit.value = true;
 }
 
-function deleteLink() {
+async function deleteLink() {
   if (!ctx.link) return;
   if (!window.confirm('确定删除该快捷链接？')) return;
-  store.removeLink(ctx.link.id);
+  const result = await store.removeLink(ctx.link.id);
+  if (!result.success) toast.error('删除失败，请重试');
   ctx.show = false;
 }
 
@@ -225,18 +228,19 @@ async function saveEdit() {
     return;
   }
   saving.value = true;
-  try {
-    await store.updateLink(editTarget.id, {
-      title: editTitle.value.trim(),
-      description: editDesc.value.trim() || null,
-      favicon_url: editFavicon.value || null,
-    });
+  const result = await store.updateLink(editTarget.id, {
+    title: editTitle.value.trim(),
+    description: editDesc.value.trim() || null,
+    favicon_url: editFavicon.value || null,
+  });
+  // The store rolls back on failure but no longer throws — only close the
+  // dialog when the server actually accepted the edit.
+  if (result.success) {
     showEdit.value = false;
-  } catch (e) {
-    editError.value = e.response?.data?.message || '保存失败';
-  } finally {
-    saving.value = false;
+  } else {
+    editError.value = result.error?.response?.data?.message || '保存失败';
   }
+  saving.value = false;
 }
 
 // Add submit
@@ -259,9 +263,10 @@ async function submit() {
   }
 }
 
-function remove(id) {
+async function remove(id) {
   if (!window.confirm('确定删除该快捷链接？')) return;
-  store.removeLink(id);
+  const result = await store.removeLink(id);
+  if (!result.success) toast.error('删除失败，请重试');
 }
 
 function onKeydown(e) {

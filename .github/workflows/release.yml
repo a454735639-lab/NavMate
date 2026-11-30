@@ -116,6 +116,7 @@ jobs:
             echo "3. 运行 \`php artisan migrate --force\`"
             echo "4. 运行 \`php artisan up\`（如果之前有一次中断的在线升级，站点可能停在维护模式 503）"
             echo "5. 运行 \`php artisan config:clear && php artisan view:clear && php artisan cache:clear\`"
+            echo "6. 把 \`storage/app/installed\` 里的 \`version\` 改为 \`${TAG#v}\`（跳过这步后台会一直提示同一版本可升级）"
             echo "CHANGELOG_EOF"
           } >> "$GITHUB_OUTPUT"
 

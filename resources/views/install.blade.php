@@ -335,13 +335,20 @@
                 <div class="step-title">数据库配置</div>
 
                 <div class="form-row">
+                    <div class="form-group" style="max-width: 180px;">
+                        <label>数据库类型<span class="required">*</span></label>
+                        <select class="form-input" id="db-driver">
+                            <option value="mysql" {{ config('database.default') !== 'pgsql' ? 'selected' : '' }}>MySQL</option>
+                            <option value="pgsql" {{ config('database.default') === 'pgsql' ? 'selected' : '' }}>PostgreSQL</option>
+                        </select>
+                    </div>
                     <div class="form-group">
                         <label>主机地址<span class="required">*</span></label>
                         <input type="text" class="form-input" id="db-host" value="127.0.0.1" placeholder="数据库主机">
                     </div>
                     <div class="form-group" style="max-width: 120px;">
                         <label>端口<span class="required">*</span></label>
-                        <input type="number" class="form-input" id="db-port" value="3306">
+                        <input type="number" class="form-input" id="db-port" value="{{ config('database.default') === 'pgsql' ? '5432' : '3306' }}">
                     </div>
                 </div>
                 <div class="form-group">
@@ -561,6 +568,14 @@
 <script nonce="{{ $cspNonce ?? '' }}">
 const CSRF = document.querySelector('meta[name="csrf-token"]').content;
 
+// Keep the default port in sync with the selected database driver.
+document.getElementById('db-driver')?.addEventListener('change', (e) => {
+    const port = document.getElementById('db-port');
+    if (port && (port.value === '3306' || port.value === '5432')) {
+        port.value = e.target.value === 'pgsql' ? '5432' : '3306';
+    }
+});
+
 function esc(str) {
     const div = document.createElement('div');
     div.textContent = str;
@@ -707,6 +722,7 @@ const wizard = {
         resultEl.innerHTML = '';
 
         const data = {
+            db_driver: document.getElementById('db-driver').value,
             db_host: document.getElementById('db-host').value,
             db_port: parseInt(document.getElementById('db-port').value),
             db_database: document.getElementById('db-database').value,
@@ -808,6 +824,7 @@ const wizard = {
         const cacheType = document.querySelector('input[name="cache_store"]:checked').value;
 
         const data = {
+            db_driver: document.getElementById('db-driver').value,
             db_host: document.getElementById('db-host').value,
             db_port: parseInt(document.getElementById('db-port').value),
             db_database: document.getElementById('db-database').value,

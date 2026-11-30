@@ -8,10 +8,18 @@ const request = axios.create({
     },
 });
 
-// CSRF token — read per-request so session rotation is picked up
-// instead of freezing whatever the meta tag held at module load.
+// CSRF token — read per request. Login/logout rotate the session token on
+// the server; those responses carry the new value in X-CSRF-TOKEN and we
+// write it back into the meta tag, so every later request picks it up.
 function csrfToken() {
     return document.querySelector('meta[name="csrf-token"]')?.content || '';
+}
+
+function syncCsrfToken(response) {
+    const token = response?.headers?.['x-csrf-token'];
+    if (!token) return;
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta) meta.content = token;
 }
 
 request.interceptors.request.use((config) => {
@@ -21,15 +29,26 @@ request.interceptors.request.use((config) => {
 
 // Response interceptor — global error handling
 
-// Single-flight guard for 401/419: when a session expires several in-flight
+// Single-flight guard for 401: when a session expires several in-flight
 // requests fail at once, but only the first should toast and redirect.
 let redirecting401 = false;
 request.interceptors.response.use(
-    (response) => response,
+    (response) => {
+        syncCsrfToken(response);
+        return response;
+    },
     (error) => {
         const status = error.response?.status;
+        syncCsrfToken(error.response);
 
-        if (status === 401 || status === 419) {
+        // 419 is a stale CSRF token, NOT an expired session. Retry once with
+        // the token just synced from the response; never clear the login state.
+        if (status === 419 && error.config && !error.config._csrfRetried) {
+            error.config._csrfRetried = true;
+            return request(error.config);
+        }
+
+        if (status === 401) {
             if (redirecting401) {
                 return Promise.reject(error);
             }

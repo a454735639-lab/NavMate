@@ -22,11 +22,7 @@ class SiteManagementController extends Controller
         $query = Site::with('category');
 
         if ($request->filled('keyword')) {
-            $keyword = str_replace(['%', '_'], ['\\%', '\\_'], $request->input('keyword'));
-            $query->where(function ($q) use ($keyword) {
-                $q->where('title', 'like', "%{$keyword}%")
-                    ->orWhere('url', 'like', "%{$keyword}%");
-            });
+            $this->applyLike($query, ['title', 'url'], (string) $request->input('keyword'));
         }
 
         if ($request->filled('category_id')) {

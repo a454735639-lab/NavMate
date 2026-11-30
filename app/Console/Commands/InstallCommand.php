@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 class InstallCommand extends Command
 {
     protected $signature = 'app:install
+        {--db-driver= : Database driver (mysql or pgsql; defaults to DB_CONNECTION)}
         {--db-host=127.0.0.1 : Database host}
         {--db-port=3306 : Database port}
         {--db-database= : Database name}
@@ -52,9 +53,17 @@ class InstallCommand extends Command
             return 1;
         }
 
+        $driver = $this->option('db-driver') ?: config('database.default');
+        if (! in_array($driver, ['mysql', 'pgsql'], true)) {
+            $this->error('Database driver must be mysql or pgsql.');
+
+            return 1;
+        }
+
         // Test database connection
         $this->info('Testing database connection...');
         $result = $installer->testDatabase([
+            'db_driver' => $driver,
             'db_host' => $this->option('db-host'),
             'db_port' => (int) $this->option('db-port'),
             'db_database' => $this->option('db-database'),
@@ -70,6 +79,7 @@ class InstallCommand extends Command
         $this->info('Database connection successful.');
 
         $data = [
+            'db_driver' => $driver,
             'db_host' => $this->option('db-host'),
             'db_port' => (int) $this->option('db-port'),
             'db_database' => $this->option('db-database'),

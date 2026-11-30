@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Category;
 use App\Models\Site;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -350,22 +351,30 @@ class BookmarkParserService
                 }
 
                 try {
-                    Site::create([
-                        'category_id' => $category->id,
-                        'title' => $bookmark['title'],
-                        'url' => $url,
-                        'description' => '',
-                        'is_public' => true,
-                        'is_active' => true,
-                        'sort_order' => 0,
-                    ]);
+                    // A nested transaction creates a SAVEPOINT. PostgreSQL
+                    // aborts the whole transaction on ANY statement error, so
+                    // catching a unique violation without a savepoint leaves
+                    // every following query failing with "transaction is
+                    // aborted" — the entire import is rolled back.
+                    DB::transaction(function () use ($category, $bookmark, $url): void {
+                        Site::create([
+                            'category_id' => $category->id,
+                            'title' => $bookmark['title'],
+                            'url' => $url,
+                            'description' => '',
+                            'is_public' => true,
+                            'is_active' => true,
+                            'sort_order' => 0,
+                        ]);
+                    });
 
                     $existingUrls[$url] = true;
                     $imported['sites']++;
                 } catch (UniqueConstraintViolationException) {
                     // sites.url has a UNIQUE index — with skip_duplicate off a
-                    // duplicate must be counted and skipped, not roll back the
-                    // whole import transaction
+                    // duplicate must be counted and skipped. The savepoint
+                    // rollback above keeps the outer import transaction alive
+                    // on every supported driver.
                     $imported['skipped']++;
 
                     continue;
@@ -429,14 +438,21 @@ class BookmarkParserService
     private function createCategoryWithRetry(string $name, ?int $parentId, array &$imported, int &$nextSortOrder): Category
     {
         for ($attempt = 1; $attempt <= 2; $attempt++) {
+            $slug = $this->generateSlug($name);
+            $sortOrder = $nextSortOrder;
             try {
-                $category = Category::create([
-                    'name' => $name,
-                    'slug' => $this->generateSlug($name),
-                    'is_active' => true,
-                    'sort_order' => $nextSortOrder++,
-                    'parent_id' => $parentId,
-                ]);
+                // Savepoint-scoped insert: on PostgreSQL a unique violation
+                // otherwise aborts the surrounding import transaction.
+                $category = DB::transaction(function () use ($name, $slug, $sortOrder, $parentId): Category {
+                    return Category::create([
+                        'name' => $name,
+                        'slug' => $slug,
+                        'is_active' => true,
+                        'sort_order' => $sortOrder,
+                        'parent_id' => $parentId,
+                    ]);
+                });
+                $nextSortOrder++;
                 $imported['categories']++;
 
                 return $category;

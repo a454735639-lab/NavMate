@@ -18,8 +18,7 @@ class CategoryController extends Controller
         $query = Category::query()->withCount('sites');
 
         if ($request->filled('keyword')) {
-            $keyword = str_replace(['%', '_'], ['\\%', '\\_'], $request->input('keyword'));
-            $query->where('name', 'like', "%{$keyword}%");
+            $this->applyLike($query, ['name'], (string) $request->input('keyword'));
         }
 
         $categories = $query->orderBy('sort_order')->orderBy('id', 'desc')->get();

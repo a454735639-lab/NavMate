@@ -49,7 +49,8 @@ class AuthController extends Controller
         Auth::guard('admin')->login($admin, $request->boolean('remember'));
         $request->session()->regenerate();
 
-        return response()->json(['message' => '登录成功', 'user' => $admin->only(['id', 'name', 'username'])]);
+        return response()->json(['message' => '登录成功', 'user' => $admin->only(['id', 'name', 'username'])])
+            ->header('X-CSRF-TOKEN', (string) $request->session()->token());
     }
 
     public function logout(Request $request): JsonResponse
@@ -58,7 +59,8 @@ class AuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return response()->json(['message' => '已退出登录']);
+        return response()->json(['message' => '已退出登录'])
+            ->header('X-CSRF-TOKEN', (string) $request->session()->token());
     }
 
     public function me(Request $request): JsonResponse

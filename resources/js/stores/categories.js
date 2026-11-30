@@ -32,16 +32,15 @@ export const useCategoryStore = defineStore('categories', {
         },
 
         sidebarItems(state) {
-            return state.categories.map(cat => ({
+            // Keep the full depth returned by the API — the sidebar renders
+            // children recursively instead of dropping everything below level 2.
+            const mapNode = (cat, isRoot) => ({
                 id: cat.id,
-                name: cat.name.replace(/[🔥💻🎮📌]/g, ''),
-                icon: cat.icon || 'io-fuwutuijian',
-                hasChildren: cat.children && cat.children.length > 0,
-                children: (cat.children || []).map(child => ({
-                    id: child.id,
-                    name: child.name,
-                })),
-            }));
+                name: isRoot ? cat.name.replace(/[🔥💻🎮📌]/g, '') : cat.name,
+                icon: isRoot ? (cat.icon || 'io-fuwutuijian') : (cat.icon || ''),
+                children: (cat.children || []).map(child => mapNode(child, false)),
+            });
+            return state.categories.map(cat => mapNode(cat, true));
         },
     },
 

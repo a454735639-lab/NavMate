@@ -37,5 +37,22 @@ return Application::configure(basePath: dirname(__DIR__))
         });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // A stale CSRF token produces a 419 with no usable token in the
+        // response, so the SPA cannot recover: its auto-retry would send the
+        // same stale token and fail again. Return the session's CURRENT token
+        // on 419 so the client can resync (via the X-CSRF-TOKEN header) and
+        // retry once with a fresh value. This fixes "CSRF token mismatch"
+        // after a session rotation, a failed first attempt, or another tab
+        // logging in.
+        $exceptions->respond(function ($response, $exception, $request) {
+            if ($response->getStatusCode() === 419 && $request->hasSession()) {
+                try {
+                    $response->headers->set('X-CSRF-TOKEN', (string) $request->session()->token());
+                } catch (Throwable) {
+                    // No session available — leave the response untouched.
+                }
+            }
+
+            return $response;
+        });
     })->create();

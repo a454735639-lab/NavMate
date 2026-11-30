@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Contracts\Database\Query\Builder;
+
 abstract class Controller
 {
     /**
@@ -15,7 +17,7 @@ abstract class Controller
     }
 
     /**
-     * @param  \Illuminate\Contracts\Database\Query\Builder  $query
+     * @param  Builder  $query
      * @param  array<int, string>  $columns  Literal column names only.
      */
     protected function applyLike($query, array $columns, string $value): void

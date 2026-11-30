@@ -661,6 +661,7 @@ class UpdateService
                 return null;
             }
             $backupFile = $backupDir.'/db-'.$stamp.'.sqlite';
+
             return copy($source, $backupFile) ? $backupFile : null;
         }
 
